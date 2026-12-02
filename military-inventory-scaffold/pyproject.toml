@@ -11,6 +11,8 @@ dependencies = [
     "gunicorn>=23.0",
     "whitenoise>=6.7",
     "openpyxl>=3.1",
+    "Pillow>=11.0",
+    "django-storages[s3]>=1.14",
 ]
 
 [dependency-groups]

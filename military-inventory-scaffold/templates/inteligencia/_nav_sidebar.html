@@ -1,0 +1,8 @@
+        <a class="siga-sidebar__link{% if url_name == 'paso_registrar' %} siga-sidebar__link--active{% endif %}" href="{% url 'inteligencia:paso_registrar' %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="8" r="3.2"/><path d="M3 20c0-3.9 3.1-7 7-7 1.4 0 2.7.4 3.8 1.1M18 14v6M15 17h6"/></svg>
+          Registrar
+        </a>
+        <a class="siga-sidebar__link{% if url_name == 'paso_list' or url_name == 'persona_detalle' or url_name == 'persona_editar' %} siga-sidebar__link--active{% endif %}" href="{% url 'inteligencia:paso_list' %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+          Log
+        </a>

@@ -8,10 +8,18 @@
     <span class="label">Correo</span>
     <span class="value">{{ user.email }}</span>
   </div>
+  {% if user.tiene_siga %}
   <div class="siga-summary__row">
     <span class="label">Rol</span>
     <span class="value">{{ user.get_role_display }}</span>
   </div>
+  {% endif %}
+  {% if user.tiene_ambos %}
+  <div class="siga-summary__row">
+    <span class="label">Módulos</span>
+    <span class="value">{{ user.get_modulos_display }}</span>
+  </div>
+  {% endif %}
 </div>
 
 <a class="siga-btn-secondary" href="{% url 'accounts:password_change' %}" style="display:block; text-decoration:none; margin-bottom:10px;">Cambiar contraseña</a>

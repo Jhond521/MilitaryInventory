@@ -1,0 +1,180 @@
+"""Log de Inteligencia screens (issue #38, RF-29), mounted at /inteligencia/.
+
+Every view is gated by module (`requiere_inteligencia`); on top of that,
+`apps.accounts.middleware.ModuloMiddleware` 403s the whole prefix for users
+without the module. There is deliberately no view to edit or delete a Paso.
+"""
+from datetime import datetime, time
+
+from django.contrib import messages
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from apps.accounts.permissions import requiere_admin_inteligencia, requiere_inteligencia
+
+from .forms import CedulaForm, PasoForm, PersonaEditarForm, PersonaNuevaForm, normalizar_cedula
+from .models import Paso, Persona, normalizar_texto
+
+POR_PAGINA = 100
+
+
+def _parse_fecha(valor):
+    try:
+        return datetime.strptime(valor, "%Y-%m-%d").date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _buscar_pasos(qs, q):
+    """Cédula (normalized like RF-21) or name, ignoring accents and case."""
+    if not q:
+        return qs
+    filtro = Q(persona__nombres_busqueda__contains=normalizar_texto(q))
+    cedula = normalizar_cedula(q)
+    if cedula.isascii() and cedula.isdigit():
+        filtro |= Q(persona__cedula__contains=cedula)
+    return qs.filter(filtro)
+
+
+def _sugerencias():
+    """Recent distinct values for the procedencia/destino datalists (P-10)."""
+    recientes = Paso.objects.order_by("-fecha_hora").values_list("procedencia", "destino")[:300]
+    procedencias, destinos = [], []
+    for procedencia, destino in recientes:
+        if procedencia not in procedencias:
+            procedencias.append(procedencia)
+        if destino not in destinos:
+            destinos.append(destino)
+    return {"procedencias": procedencias[:50], "destinos": destinos[:50]}
+
+
+@requiere_inteligencia
+def paso_list(request):
+    qs = Paso.objects.select_related("persona", "usuario")
+    q = request.GET.get("q", "").strip()
+    qs = _buscar_pasos(qs, q)
+
+    desde = _parse_fecha(request.GET.get("desde"))
+    hasta = _parse_fecha(request.GET.get("hasta"))
+    tz = timezone.get_current_timezone()
+    if desde:
+        qs = qs.filter(fecha_hora__gte=timezone.make_aware(datetime.combine(desde, time.min), tz))
+    if hasta:
+        qs = qs.filter(fecha_hora__lte=timezone.make_aware(datetime.combine(hasta, time.max), tz))
+
+    pagina = Paginator(qs, POR_PAGINA).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "inteligencia/paso_list.html",
+        {
+            "pagina": pagina,
+            "pasos": pagina.object_list,
+            "total": pagina.paginator.count,
+            "q": q,
+            "desde": desde.isoformat() if desde else "",
+            "hasta": hasta.isoformat() if hasta else "",
+        },
+    )
+
+
+@requiere_inteligencia
+def paso_registrar(request):
+    """Step 1: type the cédula (GET ?cedula=). Step 2: if the persona exists,
+    show them and ask only procedencia/destino (prefilled from their last
+    paso); otherwise ask everything, photo included. Fecha/hora and usuario
+    are always set server-side (AC-10)."""
+    datos = request.POST if request.method == "POST" else request.GET
+    cedula_form = CedulaForm(datos) if "cedula" in datos else CedulaForm()
+    contexto = {"cedula_form": cedula_form, **_sugerencias()}
+    if not cedula_form.is_bound or not cedula_form.is_valid():
+        return render(request, "inteligencia/paso_registrar.html", contexto)
+
+    cedula = cedula_form.cleaned_data["cedula"]
+    persona = Persona.objects.filter(cedula=cedula).first()
+    contexto.update(cedula=cedula, persona=persona)
+
+    if request.method != "POST":
+        ultimo = persona.ultimo_paso if persona else None
+        inicial = {"procedencia": ultimo.procedencia, "destino": ultimo.destino} if ultimo else {}
+        contexto["paso_form"] = PasoForm(initial=inicial)
+        contexto["persona_form"] = None if persona else PersonaNuevaForm()
+        return render(request, "inteligencia/paso_registrar.html", contexto)
+
+    paso_form = PasoForm(request.POST)
+    persona_form = None if persona else PersonaNuevaForm(request.POST, request.FILES)
+    contexto.update(paso_form=paso_form, persona_form=persona_form)
+    if not paso_form.is_valid() or (persona_form and not persona_form.is_valid()):
+        return render(request, "inteligencia/paso_registrar.html", contexto)
+
+    nueva = persona is None
+    try:
+        with transaction.atomic():
+            if nueva:
+                persona = persona_form.save(commit=False)
+                persona.cedula = cedula
+                persona.creado_por = request.user
+                persona.save()
+            paso = paso_form.save(commit=False)
+            paso.persona = persona
+            paso.usuario = request.user
+            paso.save()
+    except IntegrityError:
+        # Someone registered the same cédula a moment ago: start over with it.
+        messages.error(request, "Esa cédula se acaba de registrar. Revise y vuelva a guardar.")
+        return redirect(f"{request.path}?cedula={cedula}")
+
+    if nueva:
+        messages.success(request, f"Persona {persona.nombres} registrada y paso guardado.")
+    else:
+        messages.success(request, f"Paso de {persona.nombres} guardado.")
+    return redirect("inteligencia:persona_detalle", pk=persona.pk)
+
+
+@requiere_inteligencia
+def persona_detalle(request, pk):
+    persona = get_object_or_404(Persona, pk=pk)
+    pasos = persona.pasos.select_related("usuario").order_by("-fecha_hora", "-pk")
+    return render(
+        request, "inteligencia/persona_detalle.html", {"persona": persona, "pasos": pasos}
+    )
+
+
+@requiere_admin_inteligencia
+def persona_editar(request, pk):
+    persona = get_object_or_404(Persona, pk=pk)
+    foto_anterior = persona.foto.name
+    if request.method == "POST":
+        form = PersonaEditarForm(request.POST, request.FILES, instance=persona)
+        if form.is_valid():
+            form.save()
+            if foto_anterior and persona.foto.name != foto_anterior:
+                persona.foto.storage.delete(foto_anterior)
+            messages.success(request, "Datos de la persona actualizados.")
+            return redirect("inteligencia:persona_detalle", pk=persona.pk)
+    else:
+        form = PersonaEditarForm(instance=persona)
+    return render(
+        request, "inteligencia/persona_form.html", {"form": form, "persona": persona}
+    )
+
+
+@require_http_methods(["GET", "HEAD"])
+@requiere_inteligencia
+def persona_foto(request, pk):
+    """Streams the photo through Django so it is never publicly reachable in
+    the bucket (AC-15): only authenticated users with the module get it."""
+    persona = get_object_or_404(Persona, pk=pk)
+    if not persona.foto:
+        raise Http404
+    try:
+        archivo = persona.foto.open("rb")
+    except (FileNotFoundError, OSError) as exc:
+        raise Http404 from exc
+    respuesta = FileResponse(archivo, content_type="image/jpeg")
+    respuesta["Cache-Control"] = "private, max-age=3600"
+    return respuesta

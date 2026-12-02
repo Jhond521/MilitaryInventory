@@ -6,7 +6,9 @@ SIGA is a small internal web app to track a battalion's weapons inventory
 (Batallón de Selva No. 52). Every weapon is identified by its serial number,
 belongs to one company (compañía), and is either "en mano" (assigned to a
 soldier) or "en depósito" (stored in a deposit). Six authorized users manage
-the data; soldiers are records, not users. Full detail lives in `docs/PRD.md`
+the data; soldiers are records, not users. A second, fully isolated module — the
+**Log de Inteligencia** (issue #38) — records people passing through the unit (cédula,
+nombres, celular, foto, procedencia/destino, auto date/time). Full detail lives in `docs/PRD.md`
 — read it before working on anything non-trivial.
 
 ## Tech stack
@@ -69,10 +71,14 @@ docker compose up
 
 ```
 config/            # Django project: settings, urls (incl. /manifest.json, /sw.js), wsgi/asgi — no admin.site
-apps/accounts/     # custom User (email login), roles (ADMIN/ENLACE/CONSULTA), email allowlist backend
+apps/accounts/     # custom User (email login), roles (ADMIN/ENLACE/CONSULTA), modulos (SIGA/
+                   #   INTELIGENCIA/AMBOS, issue #38), email allowlist backend
+  middleware.py    #   ModuloMiddleware: 403s a module's whole path prefix for users without it
+                   #   (+ modulo_activo() for the base template's header/nav, issue #38)
   permissions.py   #   es_administrador/puede_operar/usuario_autorizado + requiere_admin/requiere_operador/
                    #   requiere_autorizado decorators (H-03, issue #35)
-  views.py, urls.py, forms.py # login/logout/password-change (over django.contrib.auth.views) +
+  views.py, urls.py, forms.py # login/logout/password-change (over django.contrib.auth.views),
+                   #   elegir_modulo (/modulo/) + login redirect by module (url_inicio), +
                    #   usuario_list/_crear/_editar/_restablecer_password (ADMIN-only) — mounted at /cuenta/
 apps/inventory/    # domain: Unidad, Compania, Deposito, Peloton, Soldado, TipoArmamento,
                    #         Armamento, Movimiento, CampoPersonalizado, Existencia, Prestamo,
@@ -91,10 +97,13 @@ apps/inventory/    # domain: Unidad, Compania, Deposito, Peloton, Soldado, TipoA
   middleware.py, urls.py, context_processors.py   # compañía de trabajo (RF-02)
   management/commands/seed_initial.py       # idempotent master-data seed
   management/commands/importar_armamento.py # initial Excel load (RF-13, H-13)
+apps/inteligencia/ # Log de Inteligencia (issue #38, RF-29, ADR-0009): Persona (once per cédula) +
+                   #   Paso (append-only), fotos.py (Pillow resize → JPEG), views at /inteligencia/
 static/css/mobile.css # design tokens (Oswald + IBM Plex Sans/Mono, dark/red/cream palette) — the whole UI
 static/            # manifest.json, sw.js, icons/ (PWA — RF-17)
 templates/accounts/  # login (standalone), password change, cuenta, usuario_* — accounts app screens
 templates/inventory/ # base_mobile.html + every other screen (T-06/H-17, ADR-0004) — the entire UI
+templates/inteligencia/ # Log de Inteligencia screens + its own nav partials (_nav_sidebar/_nav_bottom)
 docs/              # PRD (Spanish), backlog (Spanish), ADRs
 .github/workflows/ # CI: ruff + pytest on every push/PR (T-03)
 ```
@@ -187,7 +196,8 @@ docs/              # PRD (Spanish), backlog (Spanish), ADRs
   `templates/inventory/_alcance.html`.
 - Access is restricted to `settings.AUTHORIZED_EMAILS`; the `AllowlistModelBackend`
   rejects logins outside the list even if a user row exists — **except** for role
-  `CONSULTA` (read-only, RF-25, issue #35), which an ADMIN creates in any number. The
+  `CONSULTA` (read-only, RF-25, issue #35), which an ADMIN creates in any number, and for
+  users without the SIGA module (Log de Inteligencia only, issue #38). The
   exemption is checked on the stored role after the password check, so only ADMIN-created
   accounts get it; keep every user-management view `@requiere_admin`.
 - Role gates (`apps/accounts/permissions.py`, RF-01/RF-10, H-03) check `user.role`
@@ -223,6 +233,28 @@ docs/              # PRD (Spanish), backlog (Spanish), ADRs
   Users are matched by email and never modified or deleted.
 
   The dry run (`probar`) must not reset sequences: Postgres `setval()` survives a rollback.
+- **Modules** (issue #38, RF-28, ADR-0009): `User.modulos` is `SIGA`, `INTELIGENCIA` or
+  `AMBOS`, orthogonal to `role` (the role only governs SIGA). An ADMIN is always `AMBOS`
+  (`User.save()` forces it); use `user.tiene_siga` / `tiene_inteligencia` / `tiene_ambos`.
+  Isolation is enforced by `apps.accounts.middleware.ModuloMiddleware` **by path prefix**:
+  `/inteligencia/` needs the Inteligencia module; everything else that isn't in its
+  `EXEMPT_PATH_PREFIXES` (login/logout/own account/password, `/modulo/`, PWA, health,
+  static) is SIGA. So a new SIGA view is gated automatically, and a new shared page must be
+  added to that exempt list on purpose. Inteligencia-only users are exempt from
+  `AUTHORIZED_EMAILS` (like CONSULTA) and never go through `/compania/`. `base_mobile.html`
+  renders the header/nav of `modulo_activo` (context processor) only — keep any SIGA text,
+  link or data out of the Inteligencia branch and vice versa (a test greps the HTML).
+  `test_aislamiento_total_de_rutas` walks every named route of both `urls.py`.
+- **Log de Inteligencia** (`apps/inteligencia/`): a `Persona` is created once per cédula
+  (digits only, normalized like `SoldadoForm`, never editable); each pass appends a `Paso`
+  (procedencia, destino, server `fecha_hora`, `usuario`). There is no edit/delete of a `Paso`
+  anywhere; only an ADMIN corrects a persona's nombres/celular/foto. Photos always go through
+  `fotos.procesar_foto()` (≤1280 px JPEG, EXIF stripped), are stored under a random UUID
+  name, and are served **only** by the authenticated `inteligencia:persona_foto` view — never
+  link to `persona.foto.url`. Storage is the private Railway bucket when `AWS_S3_BUCKET_NAME`
+  is set, local `media/` otherwise (tests use `InMemoryStorage`). These models are **not** in
+  `MODELOS_RESPALDO` and a `Paso` is not a SIGA movement (keep it out of
+  `_mezclar_por_fecha()`).
 - The UI must stay responsive (mobile-first) and installable as a PWA: keep the web app
   manifest and service worker valid, touch targets ≥ 44px, and a mobile bottom nav. Don't
   ship desktop-only layouts.

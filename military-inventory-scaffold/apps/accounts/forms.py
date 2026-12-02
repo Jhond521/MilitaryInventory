@@ -18,11 +18,12 @@ class UsuarioForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["email", "first_name", "last_name", "role", "is_active"]
+        fields = ["email", "first_name", "last_name", "role", "modulos", "is_active"]
         labels = {
             "first_name": "Nombres",
             "last_name": "Apellidos",
             "role": "Rol",
+            "modulos": "Módulos",
             "is_active": "Activo",
         }
 
@@ -34,9 +35,21 @@ class UsuarioForm(forms.ModelForm):
             del self.fields["password_confirmar"]
         else:
             del self.fields["is_active"]
+        # Optional in the POST: an omitted value keeps the current one (or SIGA
+        # for a new user), so older clients/scripts don't break (issue #38).
+        self.fields["modulos"].required = False
+        self.fields["modulos"].help_text = (
+            "Rol aplica solo a SIGA. Un administrador siempre tiene ambos módulos."
+        )
 
     def clean(self):
         cleaned = super().clean()
+        # An administrador always has both modules (issue #38); the model's
+        # save() enforces it too, this keeps the form's data consistent.
+        if not cleaned.get("modulos"):
+            cleaned["modulos"] = self.instance.modulos or User.Modulos.SIGA
+        if cleaned.get("role") == User.Role.ADMIN:
+            cleaned["modulos"] = User.Modulos.AMBOS
         if not self.es_edicion:
             password = cleaned.get("password")
             if not password:

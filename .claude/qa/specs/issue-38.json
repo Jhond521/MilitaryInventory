@@ -1,0 +1,602 @@
+{
+  "ticket": 38,
+  "title": "Log de Inteligencia y acceso por módulo",
+  "compania": null,
+  "setup": "from io import BytesIO\nfrom django.contrib.auth import get_user_model\nfrom PIL import Image\nU = get_user_model()\npw = 'Qa-clave-38-x'\nmk = lambda email, rol, mod: U.objects.create_user(email=email, password=pw, role=rol, modulos=mod)\nintel = mk('qa-intel-38@example.invalid', 'ENLACE', 'INTELIGENCIA')\nsiga = mk('qa-siga-38@example.invalid', 'CONSULTA', 'SIGA')\nambos_fuera = mk('qa-ambos-38@example.invalid', 'ENLACE', 'AMBOS')\nambos = mk('qa-ambosc-38@example.invalid', 'CONSULTA', 'AMBOS')\neditar = mk('qa-edit-38@example.invalid', 'ENLACE', 'SIGA')\ndef jpeg(w, h, color):\n    b = BytesIO(); Image.new('RGB', (w, h), color).save(b, format='JPEG', quality=95); return b.getvalue()\ndef P():\n    from apps.inteligencia.models import Persona\n    return Persona\ndef storage():\n    from django.core.files.storage import default_storage\n    return default_storage\ndef sin_firma(nombre):\n    import urllib.request, urllib.error\n    url = storage().url(nombre).split('?')[0]\n    try:\n        return urllib.request.urlopen(url, timeout=15).status\n    except urllib.error.HTTPError as e:\n        return e.code\ndef foto_ok(p):\n    data = p.foto.open('rb').read()\n    img = Image.open(BytesIO(data))\n    return img.format == 'JPEG' and max(img.size) <= 1280 and len(data) <= 300 * 1024\ndef limpiar():\n    for p in P().objects.filter(cedula__startswith='99038'):\n        if p.foto:\n            storage().delete(p.foto.name)\n    for nombre in ctx.get('borrar', []):\n        storage().delete(nombre)\n    return True\nctx.update(intel=intel, siga=siga, ambos=ambos, ambos_fuera=ambos_fuera, editar=editar, U=U, pw=pw,\n           P=P, storage=storage, sin_firma=sin_firma, foto_ok=foto_ok, limpiar=limpiar, borrar=[],\n           foto_grande=jpeg(4000, 3000, (120, 90, 60)), foto_roja=jpeg(800, 600, (220, 20, 20)),\n           texto=b'esto no es una foto', enorme=b'\\0' * (10 * 1024 * 1024 + 1))",
+  "checks": [
+    {
+      "name": "#38 AC-7 migraciones accounts 0003/0004 aplicadas; ADMIN en Ambos y nadie perdió SIGA",
+      "path": "/health/",
+      "assert": "__import__('django.db.migrations.recorder', fromlist=['MigrationRecorder']).MigrationRecorder.Migration.objects.filter(app='accounts', name='0004_user_modulos_datos').exists() and not ctx['U'].objects.filter(role='ADMIN').exclude(modulos='AMBOS').exists() and not ctx['U'].objects.exclude(email__startswith='qa-').exclude(modulos__in=['SIGA','AMBOS']).exists()"
+    },
+    {
+      "name": "#38 AC-1 formulario de usuario con campo Módulos y sus 3 opciones",
+      "path": "/cuenta/usuarios/nuevo/",
+      "contains": [
+        "name=\"modulos\"",
+        "value=\"SIGA\"",
+        "value=\"INTELIGENCIA\"",
+        "value=\"AMBOS\"",
+        "Log de Inteligencia"
+      ]
+    },
+    {
+      "name": "#38 AC-1 crear ADMIN con Módulos=SIGA queda en Ambos",
+      "path": "/cuenta/usuarios/nuevo/",
+      "method": "post",
+      "data": {
+        "email": "qa-nuevo-38@example.invalid",
+        "first_name": "",
+        "last_name": "",
+        "role": "ADMIN",
+        "modulos": "SIGA",
+        "password": "Qa-clave-38-x",
+        "password_confirmar": "Qa-clave-38-x"
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx['U'].objects.get(email='qa-nuevo-38@example.invalid').modulos == 'AMBOS'"
+    },
+    {
+      "name": "#38 AC-1 editar usuario cambia su módulo a Inteligencia",
+      "path": "/cuenta/usuarios/{ctx[editar].pk}/editar/",
+      "method": "post",
+      "data": {
+        "email": "qa-edit-38@example.invalid",
+        "first_name": "",
+        "last_name": "",
+        "role": "ENLACE",
+        "modulos": "INTELIGENCIA",
+        "is_active": "on"
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx['U'].objects.get(pk=ctx['editar'].pk).modulos == 'INTELIGENCIA'"
+    },
+    {
+      "name": "#38 AC-2 login con Ambos redirige a /modulo/",
+      "path": "/cuenta/login/",
+      "method": "post",
+      "login_as": "",
+      "data": {
+        "username": "qa-ambosc-38@example.invalid",
+        "password": "Qa-clave-38-x"
+      },
+      "status": [
+        302
+      ],
+      "assert": "response['Location'].endswith('/modulo/')"
+    },
+    {
+      "name": "#38 AC-2 /modulo/ ofrece SIGA y Log de Inteligencia",
+      "path": "/modulo/",
+      "contains": [
+        "SIGA",
+        "Log de Inteligencia",
+        "href=\"/\"",
+        "href=\"/inteligencia/\""
+      ]
+    },
+    {
+      "name": "#38 AC-2 elegir SIGA inicia el flujo de compañía",
+      "path": "/",
+      "status": [
+        302
+      ],
+      "assert": "'/compania/' in response['Location']"
+    },
+    {
+      "name": "#38 AC-2 elegir Inteligencia abre el log",
+      "path": "/inteligencia/",
+      "status": [
+        200
+      ]
+    },
+    {
+      "name": "#38 AC-3 login solo SIGA va al inventario",
+      "path": "/cuenta/login/",
+      "method": "post",
+      "login_as": "",
+      "data": {
+        "username": "qa-siga-38@example.invalid",
+        "password": "Qa-clave-38-x"
+      },
+      "status": [
+        302
+      ],
+      "assert": "response['Location'] == '/'"
+    },
+    {
+      "name": "#38 AC-3 login solo Inteligencia va a /inteligencia/",
+      "path": "/cuenta/login/",
+      "method": "post",
+      "login_as": "",
+      "data": {
+        "username": "qa-intel-38@example.invalid",
+        "password": "Qa-clave-38-x"
+      },
+      "status": [
+        302
+      ],
+      "assert": "response['Location'].endswith('/inteligencia/')"
+    },
+    {
+      "name": "#38 AC-3 solo Inteligencia: / redirige al log, nunca a /compania/",
+      "path": "/",
+      "status": [
+        302
+      ],
+      "assert": "response['Location'].endswith('/inteligencia/')"
+    },
+    {
+      "name": "#38 AC-3 solo Inteligencia: Mi cuenta sin pasar por compañía",
+      "path": "/cuenta/mi-cuenta/",
+      "status": [
+        200
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /movimientos/ → 403",
+      "path": "/movimientos/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /soldados/ → 403",
+      "path": "/soldados/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /municion/ → 403",
+      "path": "/municion/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /ajustes/ → 403",
+      "path": "/ajustes/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /ajustes/respaldo/exportar/ → 403",
+      "path": "/ajustes/respaldo/exportar/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /compania/ → 403",
+      "path": "/compania/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /cuenta/usuarios/ → 403",
+      "path": "/cuenta/usuarios/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: GET /modulo/ → 403",
+      "path": "/modulo/",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo Inteligencia: POST / → 403",
+      "path": "/",
+      "method": "post",
+      "login_as": "intel",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-8 cédula nueva pide todos los campos",
+      "path": "/inteligencia/registrar/?cedula=990.380.001",
+      "login_as": "intel",
+      "contains": [
+        "name=\"nombres\"",
+        "name=\"celular\"",
+        "name=\"foto\"",
+        "name=\"procedencia\"",
+        "name=\"destino\""
+      ]
+    },
+    {
+      "name": "#38 AC-8 cédula nueva sin datos no crea nada",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990380001"
+      },
+      "status": [
+        200
+      ],
+      "contains": [
+        "La foto es obligatoria."
+      ],
+      "assert": "not ctx['P']().objects.filter(cedula='990380001').exists()"
+    },
+    {
+      "name": "#38 AC-8 cédula nueva crea 1 Persona y 1 Paso con fecha del servidor y el usuario",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990.380 001",
+        "nombres": "QA Núñez Treintayocho",
+        "celular": "300 555 0038",
+        "procedencia": "QA-Villavicencio",
+        "destino": "QA-Apiay"
+      },
+      "files": {
+        "foto": [
+          "foto_grande",
+          "foto.jpg"
+        ]
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx.update(p=ctx['P']().objects.get(cedula='990380001')) or True and ctx['p'].pasos.count() == 1 and ctx['p'].creado_por_id == ctx['intel'].pk and ctx['p'].pasos.get().usuario_id == ctx['intel'].pk and ctx['p'].pasos.get().fecha_hora is not None and ctx['p'].celular == '3005550038' and ctx.update(foto1=ctx['p'].foto.name) is None"
+    },
+    {
+      "name": "#38 AC-14 la foto de 4000×3000 quedó en JPEG ≤1280 px y ≤300 KB, sin la cédula en el nombre",
+      "path": "/health/",
+      "assert": "ctx['foto_ok'](ctx['p']) and '990380001' not in ctx['p'].foto.name"
+    },
+    {
+      "name": "#38 AC-16 la foto quedó en el bucket S3 de dev (no en el disco del contenedor)",
+      "path": "/health/",
+      "assert": "type(ctx['storage']()._wrapped).__name__ == 'S3Storage' and ctx['storage']().exists(ctx['p'].foto.name)"
+    },
+    {
+      "name": "#38 AC-14 archivo que no es imagen se rechaza",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990380002",
+        "nombres": "QA X",
+        "celular": "3005550038",
+        "procedencia": "A",
+        "destino": "B"
+      },
+      "files": {
+        "foto": [
+          "texto",
+          "nota.txt"
+        ]
+      },
+      "status": [
+        200
+      ],
+      "contains": [
+        "El archivo no es una imagen válida"
+      ]
+    },
+    {
+      "name": "#38 AC-14 archivo de más de 10 MB se rechaza",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990380002",
+        "nombres": "QA X",
+        "celular": "3005550038",
+        "procedencia": "A",
+        "destino": "B"
+      },
+      "files": {
+        "foto": [
+          "enorme",
+          "enorme.jpg"
+        ]
+      },
+      "status": [
+        200
+      ],
+      "contains": [
+        "La foto pesa más de 10 MB"
+      ],
+      "assert": "not ctx['P']().objects.filter(cedula='990380002').exists()"
+    },
+    {
+      "name": "#38 AC-9 cédula existente muestra persona y pide solo procedencia/destino precargados",
+      "path": "/inteligencia/registrar/?cedula=990380001",
+      "contains": [
+        "QA Núñez Treintayocho",
+        "3005550038",
+        "/inteligencia/personas/{ctx[p].pk}/foto/",
+        "value=\"QA-Villavicencio\"",
+        "value=\"QA-Apiay\"",
+        "name=\"procedencia\""
+      ],
+      "not_contains": [
+        "name=\"nombres\"",
+        "name=\"foto\"",
+        "name=\"celular\""
+      ]
+    },
+    {
+      "name": "#38 AC-9 paso de cédula existente crea 1 Paso y ninguna Persona",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990380001",
+        "procedencia": "QA-Puerto López",
+        "destino": "QA-Caruru",
+        "nombres": "Otro"
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx['P']().objects.filter(cedula='990380001').count() == 1 and ctx['p'].pasos.count() == 2 and ctx['P']().objects.get(cedula='990380001').nombres == 'QA Núñez Treintayocho'"
+    },
+    {
+      "name": "#38 AC-10 fecha_hora y usuario enviados en el POST se ignoran",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990380001",
+        "procedencia": "QA-X",
+        "destino": "QA-Y",
+        "fecha_hora": "2001-01-01 00:00",
+        "usuario": "{ctx[user].pk}"
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx['p'].pasos.count() == 3 and ctx['p'].pasos.first().usuario_id == ctx['intel'].pk and ctx['p'].pasos.first().fecha_hora.year > 2001"
+    },
+    {
+      "name": "#38 AC-10 el formulario no tiene campos de fecha ni usuario",
+      "path": "/inteligencia/registrar/?cedula=990380001",
+      "not_contains": [
+        "name=\"fecha_hora\"",
+        "name=\"usuario\""
+      ]
+    },
+    {
+      "name": "#38 AC-11 log busca por cédula y numera",
+      "path": "/inteligencia/?q=990.380.001",
+      "contains": [
+        "QA Núñez Treintayocho",
+        "QA-Caruru",
+        "siga-pick-item__num\">1<",
+        "siga-pick-item__num\">3<",
+        "qa-intel-38@example.invalid"
+      ]
+    },
+    {
+      "name": "#38 AC-11 log del más reciente al más antiguo",
+      "path": "/inteligencia/?q=990380001",
+      "assert": "body.index('QA-Y') < body.index('QA-Caruru') < body.index('QA-Apiay')"
+    },
+    {
+      "name": "#38 AC-11 búsqueda por nombre sin tildes ni mayúsculas",
+      "path": "/inteligencia/?q=NUNEZ%20treintayocho",
+      "contains": [
+        "QA Núñez Treintayocho"
+      ]
+    },
+    {
+      "name": "#38 AC-11 filtro por fechas excluye fuera de rango",
+      "path": "/inteligencia/?q=990380001&desde=2001-01-01&hasta=2001-01-02",
+      "not_contains": [
+        "QA Núñez Treintayocho"
+      ],
+      "contains": [
+        "0 registros"
+      ]
+    },
+    {
+      "name": "#38 AC-12 ficha con foto, datos y los 3 pasos",
+      "path": "/inteligencia/personas/{ctx[p].pk}/",
+      "contains": [
+        "QA Núñez Treintayocho",
+        "990380001",
+        "3005550038",
+        "/inteligencia/personas/{ctx[p].pk}/foto/"
+      ],
+      "assert": "body.count('siga-card siga-intel-paso') == 3"
+    },
+    {
+      "name": "#38 AC-13 no hay ruta para borrar/editar pasos",
+      "path": "/inteligencia/pasos/1/borrar/",
+      "method": "post",
+      "status": [
+        404,
+        405
+      ]
+    },
+    {
+      "name": "#38 AC-13 usuario de Inteligencia no ADMIN no edita personas",
+      "path": "/inteligencia/personas/{ctx[p].pk}/editar/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-15 la foto se sirve al usuario con el módulo",
+      "path": "/inteligencia/personas/{ctx[p].pk}/foto/",
+      "assert": "response['Content-Type'] == 'image/jpeg' and 'private' in response['Cache-Control'] and content[:2] == b'\\xff\\xd8'"
+    },
+    {
+      "name": "#38 AC-15 el objeto del bucket no es accesible sin firma",
+      "path": "/health/",
+      "assert": "ctx['sin_firma'](ctx['p'].foto.name) in (401, 403)"
+    },
+    {
+      "name": "#38 AC-17 navegación inferior propia (Registrar · Log) y PWA",
+      "path": "/inteligencia/",
+      "contains": [
+        "class=\"siga-bottom-nav\"",
+        "href=\"/inteligencia/registrar/\"",
+        "rel=\"manifest\"",
+        "register(\"/sw.js\")"
+      ],
+      "assert": "body[body.index('class=\"siga-bottom-nav\"'):].split('</nav>')[0].count('<a ') == 2"
+    },
+    {
+      "name": "#38 AC-18 el campo Foto ofrece archivo o cámara (getUserMedia, sin capture)",
+      "path": "/inteligencia/registrar/?cedula=990380003",
+      "contains": [
+        "Tomar foto",
+        "Subir archivo",
+        "getUserMedia",
+        "DataTransfer",
+        "accept=\"image/*\""
+      ],
+      "not_contains": [
+        "capture="
+      ]
+    },
+    {
+      "name": "#38 AC-5 solo Inteligencia: el HTML no trae nada de SIGA",
+      "path": "/inteligencia/",
+      "not_contains": [
+        "Inventario",
+        "Consumo",
+        "Compañía",
+        "Soldados",
+        "Movimientos",
+        "/compania/",
+        "/modulo/"
+      ]
+    },
+    {
+      "name": "#38 AC-5 solo Inteligencia: Mi cuenta sin rastros de SIGA",
+      "path": "/cuenta/mi-cuenta/",
+      "not_contains": [
+        "Inventario",
+        "Consumo",
+        "Compañía",
+        "/compania/",
+        "/modulo/"
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo SIGA: GET /inteligencia/ → 403",
+      "path": "/inteligencia/",
+      "login_as": "siga",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo SIGA: GET /inteligencia/registrar/ → 403",
+      "path": "/inteligencia/registrar/",
+      "login_as": "siga",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo SIGA: GET /inteligencia/personas/{ctx[p].pk}/ → 403",
+      "path": "/inteligencia/personas/{ctx[p].pk}/",
+      "login_as": "siga",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo SIGA: GET /inteligencia/personas/{ctx[p].pk}/foto/ → 403",
+      "path": "/inteligencia/personas/{ctx[p].pk}/foto/",
+      "login_as": "siga",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-4 solo SIGA: GET /modulo/ → 403",
+      "path": "/modulo/",
+      "login_as": "siga",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#38 AC-5 solo SIGA: el inventario no trae nada de Inteligencia",
+      "path": "/",
+      "not_contains": [
+        "Inteligencia",
+        "/inteligencia/",
+        "/modulo/"
+      ]
+    },
+    {
+      "name": "#38 AC-15 la foto exige sesión: anónimo va al login",
+      "path": "/inteligencia/personas/{ctx[p].pk}/foto/",
+      "login_as": "",
+      "status": [
+        302
+      ],
+      "assert": "'/cuenta/login/' in response['Location']"
+    },
+    {
+      "name": "#38 AC-6 solo Inteligencia entra sin estar en la lista; ENLACE con Ambos fuera de la lista no",
+      "path": "/health/",
+      "assert": "bool(__import__('django.conf', fromlist=['settings']).settings.AUTHORIZED_EMAILS) and __import__('django.contrib.auth', fromlist=['authenticate']).authenticate(username='qa-intel-38@example.invalid', password=ctx['pw']) is not None and __import__('django.contrib.auth', fromlist=['authenticate']).authenticate(username='qa-ambos-38@example.invalid', password=ctx['pw']) is None"
+    },
+    {
+      "name": "#38 AC-5 con Ambos el encabezado trae el selector de módulo y sin compañía en Inteligencia",
+      "path": "/inteligencia/",
+      "login_as": "ambos",
+      "contains": [
+        "href=\"/modulo/\""
+      ],
+      "not_contains": [
+        "Compañía · Depósito"
+      ]
+    },
+    {
+      "name": "#38 AC-13 ADMIN corrige nombres, celular y foto; la cédula no cambia",
+      "path": "/inteligencia/personas/{ctx[p].pk}/editar/",
+      "method": "post",
+      "login_as": "user",
+      "data": {
+        "nombres": "QA Núñez Corregido",
+        "celular": "3109990038",
+        "cedula": "1"
+      },
+      "files": {
+        "foto": [
+          "foto_roja",
+          "camara.jpg"
+        ]
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx['P']().objects.get(pk=ctx['p'].pk).cedula == '990380001' and ctx['P']().objects.get(pk=ctx['p'].pk).nombres == 'QA Núñez Corregido' and ctx['P']().objects.get(pk=ctx['p'].pk).foto.name != ctx['foto1'] and not ctx['storage']().exists(ctx['foto1'])"
+    },
+    {
+      "name": "#38 AC-13 la ficha apunta a la foto nueva (URL versionada)",
+      "path": "/inteligencia/personas/{ctx[p].pk}/",
+      "assert": "ctx['P']().objects.get(pk=ctx['p'].pk).foto_url.replace('&', '&amp;') in body"
+    },
+    {
+      "name": "#38 limpieza: borrar del bucket las fotos de prueba",
+      "path": "/health/",
+      "assert": "ctx['limpiar']()"
+    }
+  ]
+}

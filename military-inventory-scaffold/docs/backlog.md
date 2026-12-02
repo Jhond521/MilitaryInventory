@@ -393,6 +393,20 @@ El corazón del sistema.
     `REESTABLECER`. Reemplaza todo en una transacción, sin lógica de negocio (ADR-0008). Los
     usuarios se cruzan por correo. No hay migraciones.
 
+## Actualizaciones v2.0 (issue #38)
+
+- H-36 — Acceso por módulo: SIGA, Log de Inteligencia o ambos (RF-28, amplía RF-01/H-03) ✅
+  - **Estado**: Hecho (issue #38). Campo `User.modulos` (migraciones `accounts.0003` y
+    `0004`, esta última de datos: los usuarios existentes quedan en SIGA y los ADMIN en Ambos).
+    `ModuloMiddleware` da 403 por prefijo de ruta. `/modulo/` es la pantalla para elegir
+    módulo, y el encabezado tiene un selector para quien tiene ambos. Los usuarios solo de
+    Inteligencia están exentos de la lista de correos (ADR-0009).
+- H-37 — Log de Inteligencia: registro de personas y de sus pasos, con foto (RF-29) ✅
+  - **Estado**: Hecho (issue #38). App `apps/inteligencia/` con `Persona` y `Paso`. Pantallas:
+    Registrar (por cédula), Log (búsqueda y fechas), Ficha y Editar persona (ADMIN). Las fotos
+    se redimensionan a 1280 px en JPEG y se sirven por una vista con permiso. Se guardan en un
+    Railway Storage Bucket (`django-storages`) o, sin bucket, en disco local.
+
 ## Fase 2 — Siguiente
 
 - H-20 — Módulo de importación de Excel autoservicio (que David suba y cargue) (RF-13)

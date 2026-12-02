@@ -2,6 +2,8 @@ from django.conf import settings
 from django.http import FileResponse, JsonResponse
 from django.urls import include, path
 
+from apps.accounts.views import elegir_modulo
+
 
 def health(_request):
     """Liveness endpoint used by the smoke test and the deploy platform."""
@@ -29,5 +31,7 @@ urlpatterns = [
     path("manifest.json", pwa_manifest, name="pwa-manifest"),
     path("sw.js", pwa_service_worker, name="pwa-service-worker"),
     path("cuenta/", include("apps.accounts.urls")),
+    path("modulo/", elegir_modulo, name="elegir_modulo"),
+    path("inteligencia/", include("apps.inteligencia.urls")),
     path("", include("apps.inventory.urls")),
 ]

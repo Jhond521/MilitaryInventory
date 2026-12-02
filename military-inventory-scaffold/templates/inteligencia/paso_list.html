@@ -1,0 +1,46 @@
+{% extends "inventory/base_mobile.html" %}
+{% block title %}Log de Inteligencia{% endblock %}
+{% block content %}
+<div class="siga-card__top" style="margin-bottom:2px;">
+  <h1 class="siga-page-title" style="margin:0;">Log de pasos</h1>
+  <a class="siga-btn-secondary" style="width:auto; height:auto; padding:12px 14px; line-height:1; text-decoration:none;" href="{% url 'inteligencia:paso_registrar' %}">+ Registrar</a>
+</div>
+<div class="siga-page-subtitle">{{ total }} registro{{ total|pluralize }}{% if q or desde or hasta %} · <a href="{% url 'inteligencia:paso_list' %}">quitar filtros</a>{% endif %}</div>
+
+<form method="get">
+  <div class="siga-search">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b6f76" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <input type="text" name="q" value="{{ q }}" placeholder="Buscar por cédula o nombre…">
+  </div>
+  <div class="siga-intel-fechas">
+    <label>Desde <input type="date" name="desde" value="{{ desde }}" onchange="this.form.submit()"></label>
+    <label>Hasta <input type="date" name="hasta" value="{{ hasta }}" onchange="this.form.submit()"></label>
+  </div>
+</form>
+
+<div class="siga-card-list">
+  {% for paso in pasos %}
+  <a class="siga-card" style="display:block; text-decoration:none; color:inherit;" href="{% url 'inteligencia:persona_detalle' paso.persona_id %}">
+    <div class="siga-card__top">
+      <span><span class="siga-pick-item__num">{{ pagina.start_index|add:forloop.counter0 }}</span> <strong>{{ paso.persona.nombres }}</strong></span>
+      <span class="siga-card__meta">{{ paso.fecha_hora|date:"d/m/Y H:i" }}</span>
+    </div>
+    <div class="siga-card__meta">
+      <span class="siga-intel-cedula">C.C. {{ paso.persona.cedula }}</span>
+      <span>{{ paso.procedencia }} → {{ paso.destino }}</span>
+    </div>
+    <div class="siga-card__meta"><span>Registró: {{ paso.usuario.email }}</span></div>
+  </a>
+  {% empty %}
+  <p class="siga-empty">No hay pasos registrados que coincidan.</p>
+  {% endfor %}
+</div>
+
+{% if pagina.has_other_pages %}
+<div class="siga-intel-paginacion">
+  {% if pagina.has_previous %}<a href="?page={{ pagina.previous_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if desde %}&desde={{ desde }}{% endif %}{% if hasta %}&hasta={{ hasta }}{% endif %}">← Más recientes</a>{% else %}<span></span>{% endif %}
+  <span>Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  {% if pagina.has_next %}<a href="?page={{ pagina.next_page_number }}{% if q %}&q={{ q|urlencode }}{% endif %}{% if desde %}&desde={{ desde }}{% endif %}{% if hasta %}&hasta={{ hasta }}{% endif %}">Anteriores →</a>{% else %}<span></span>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
