@@ -21,15 +21,20 @@
 <div class="siga-card-list">
   {% for persona in personas %}
   <a class="siga-card siga-intel-persona-fila" style="display:block; text-decoration:none; color:inherit;" href="{% url 'inteligencia:persona_detalle' persona.pk %}">
-    <div class="siga-card__top">
-      <span><span class="siga-pick-item__num">{{ pagina.start_index|add:forloop.counter0 }}</span> <strong>{{ persona.nombres }}</strong></span>
-      <span class="siga-card__meta">{{ persona.ultimo|date:"d/m/Y H:i" }}</span>
+    <div class="siga-intel-fila">
+      <img class="siga-intel-foto siga-intel-foto--sm" src="{{ persona.foto_url }}" alt="Foto de {{ persona.nombres }}" loading="lazy" width="44" height="44">
+      <div class="siga-intel-fila__datos">
+        <div class="siga-card__top">
+          <span><span class="siga-pick-item__num">{{ pagina.start_index|add:forloop.counter0 }}</span> <strong>{{ persona.nombres }}</strong></span>
+          <span class="siga-card__meta">{{ persona.ultimo|date:"d/m/Y H:i" }}</span>
+        </div>
+        <div class="siga-card__meta">
+          <span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span>
+          {% if persona.ultimo_en_rango %}<span>{{ persona.ultimo_en_rango.procedencia }} → {{ persona.ultimo_en_rango.destino }}</span>{% endif %}
+        </div>
+        <div class="siga-card__meta"><span>{{ persona.num_pasos }} paso{{ persona.num_pasos|pluralize }}</span></div>
+      </div>
     </div>
-    <div class="siga-card__meta">
-      <span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span>
-      {% if persona.ultimo_en_rango %}<span>{{ persona.ultimo_en_rango.procedencia }} → {{ persona.ultimo_en_rango.destino }}</span>{% endif %}
-    </div>
-    <div class="siga-card__meta"><span>{{ persona.num_pasos }} paso{{ persona.num_pasos|pluralize }}</span></div>
   </a>
   {% empty %}
   <p class="siga-empty">No hay personas con pasos que coincidan.</p>

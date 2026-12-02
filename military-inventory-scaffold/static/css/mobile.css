@@ -1276,6 +1276,17 @@ body.siga-app {
   border-width: 1px;
 }
 
+.siga-intel-fila {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.siga-intel-fila__datos {
+  flex: 1;
+  min-width: 0;
+}
+
 .siga-intel-persona {
   display: flex;
   gap: 14px;
