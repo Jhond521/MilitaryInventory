@@ -388,7 +388,7 @@ class LogInteligenciaTests(_Base):
         response = self._lista()
         self.assertEqual(response.context["total"], 1)
         self.assertContains(response, 'class="siga-card siga-intel-persona-fila"', count=1)
-        self.assertContains(response, "Pedro Gómez", count=1)
+        self.assertContains(response, "<strong>Pedro Gómez</strong>", count=1)
         self.assertContains(response, "3 pasos")
 
     def test_log_ordena_por_ultimo_paso(self):
@@ -465,6 +465,19 @@ class LogInteligenciaTests(_Base):
         response = self._lista()
         self.assertEqual(response.context["total"], 0)
         self.assertNotContains(response, "Ana Martínez")
+
+    def test_log_tarjeta_con_foto_miniatura(self):
+        """#40 AC-8 — cada tarjeta muestra la foto miniatura de la persona (44 px, carga
+        diferida), servida por la vista autenticada y nunca por la URL del almacenamiento."""
+        ana = self._persona(cedula="52000111", nombres="Ana Martínez", pasos=1)
+        beto = self._persona(cedula="52000222", nombres="Beto Ruiz", pasos=2)
+        html = self._lista().content.decode()
+        self.assertEqual(html.count('class="siga-intel-foto siga-intel-foto--sm"'), 2)
+        for persona in (ana, beto):
+            self.assertIn(f'src="{persona.foto_url}"', html)
+            self.assertNotIn(persona.foto.name, html)
+        self.assertEqual(html.count('loading="lazy"'), 2)
+        self.assertEqual(self.client.get(ana.foto_url).status_code, 200)
 
     def test_log_agrupado_respeta_aislamiento(self):
         """#40 AC-7 — la lista agrupada sigue aislada: un usuario solo SIGA recibe 403 y la
