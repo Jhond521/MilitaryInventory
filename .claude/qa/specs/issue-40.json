@@ -12,7 +12,7 @@
         "3 pasos",
         "1 paso<"
       ],
-      "assert": "body.count('siga-intel-persona-fila') == 2 and body.count('QA Ána Cuarenta') == 1"
+      "assert": "body.count('siga-intel-persona-fila') == 2 and body.count('<strong>QA Ána Cuarenta</strong>') == 1"
     },
     {
       "name": "#40 AC-2 orden por último paso: Beto (06/03) antes que Ána (05/03)",
@@ -120,6 +120,19 @@
       "not_contains": [
         "QA Sinpasos Cuarenta"
       ]
+    },
+    {
+      "name": "#40 AC-8 cada tarjeta trae la miniatura servida por la vista autenticada",
+      "path": "/inteligencia/?q=990400",
+      "contains": [
+        "src=\"/inteligencia/personas/{ctx[ana].pk}/foto/?v=",
+        "src=\"/inteligencia/personas/{ctx[beto].pk}/foto/?v=",
+        "loading=\"lazy\""
+      ],
+      "not_contains": [
+        "qa-40-sin-archivo"
+      ],
+      "assert": "body.count('siga-intel-foto siga-intel-foto--sm') == 2"
     },
     {
       "name": "#40 AC-7 la lista agrupada no trae nada de SIGA",
