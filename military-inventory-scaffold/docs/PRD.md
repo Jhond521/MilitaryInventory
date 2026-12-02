@@ -2,14 +2,19 @@
 
 | | |
 |---|---|
-| **Estado** | En revisión (v1.9 — respaldo en Excel) |
+| **Estado** | En revisión (v2.0 — módulo Log de Inteligencia) |
 | **Autor** | John Cuervo (para David Bolaños — Batallón de Selva No. 52) |
-| **Última actualización** | 2026-11-23 |
-| **Versión** | v1.9 |
+| **Última actualización** | 2026-12-01 |
+| **Versión** | v2.0 |
 
 > **Terminología** (issue #26, 2026-10-21): en la interfaz, el módulo de existencias por
 > cantidad (munición, cascos sin serie, granadas, etc.) se llama **Consumo**. En este
 > documento "munición" sigue nombrando ese mismo material.
+>
+> **Cambios v2.0** (issue #38, 2026-12-01): se agregan **RF-28** (acceso por módulo: SIGA,
+> Log de Inteligencia o ambos) y **RF-29** (Log de Inteligencia: registro de personas que pasan
+> por la unidad, con foto). Quien tiene un solo módulo no ve nada del otro; el administrador
+> ve ambos. Las fotos se guardan en un bucket privado (ADR-0009).
 >
 > **Cambios v1.9** (issues #33 y #34, 2026-11-23): se agregan **RF-26** (exportar un
 > respaldo completo en Excel) y **RF-27** (reestablecer ese respaldo). Ambos son solo para
@@ -101,6 +106,7 @@ Los soldados **no** son usuarios: son registros a los que se les asigna material
 | Bodegueros / administradores de depósito (2) | Uno por cada depósito físico (Apiay y Caruru). | **Administrador** |
 | Enlaces (2) | Encargados de los movimientos de material. | **Restringido (enlace)** |
 | Consulta (sin tope) | Personas que solo necesitan ver el inventario (RF-25). | **Consulta** |
+| Log de Inteligencia (sin tope) | Personas que registran el paso de personas por la unidad (RF-29). | Módulo **Log de Inteligencia** (RF-28) |
 
 - **Administrador**: control total — crear/editar datos maestros (compañías,
   depósitos, tipos, campos personalizados, usuarios), altas y bajas de material,
@@ -483,6 +489,39 @@ sistema exactamente como estaba en ese momento. (Issue #34.)
   crean inactivos.
 - [ ] Un respaldo de otra versión de la base se rechaza.
 
+### RF-28 — Acceso por módulo
+**Prioridad**: Alta
+**Descripción**: Como administrador, quiero indicar si cada usuario es de SIGA, del Log de
+Inteligencia o de ambos, para que cada persona vea solo lo que le corresponde. (Issue #38.)
+**Criterios de aceptación**:
+
+- [ ] Al crear o editar un usuario se elige **Módulos**: SIGA, Log de Inteligencia o Ambos. Un
+  administrador siempre tiene ambos.
+- [ ] Con ambos módulos, al ingresar se elige a cuál ir. En el menú superior hay un selector
+  para cambiar de módulo.
+- [ ] Con un solo módulo se entra directo a ese módulo, y no se ve **absolutamente nada** del
+  otro: sus rutas responden 403 y la interfaz no muestra enlaces, menús ni datos del otro módulo.
+- [ ] Un usuario solo del Log de Inteligencia lo crea un administrador y no necesita estar en
+  la lista de correos, igual que Consulta (RF-25).
+- [ ] Los usuarios que ya existían conservan SIGA.
+
+### RF-29 — Log de Inteligencia
+**Prioridad**: Alta
+**Descripción**: Como usuario del Log de Inteligencia, quiero registrar a las personas que pasan
+por la unidad, con su foto y la fecha y hora automáticas, y consultar su historial. (Issue #38.)
+**Criterios de aceptación**:
+
+- [ ] Se escribe la cédula. Si la persona es nueva, se piden nombres, celular, procedencia,
+  destino y foto. Si ya está registrada, se muestran sus datos y su foto y solo se piden
+  procedencia y destino, precargados con los del último paso.
+- [ ] Cada paso guarda automáticamente la fecha y hora y quién lo registró. Los pasos no se
+  editan ni se borran.
+- [ ] Hay un log de pasos, el más reciente primero, con búsqueda por cédula o nombre y filtro
+  por fechas. Cada persona tiene una ficha con su foto y todos sus pasos.
+- [ ] Solo el administrador corrige nombres, celular y foto de una persona. La cédula no cambia.
+- [ ] Las fotos se comprimen al guardarse y solo las ven usuarios con el módulo. No hay enlaces
+  públicos (ADR-0009).
+
 ## 7. Requerimientos no funcionales
 
 | ID | Categoría | Requerimiento | Cómo se verifica |
@@ -538,6 +577,7 @@ información se respalda. Los elementos dados de baja se conservan (no se elimin
 
 | Fase | Contenido | Requerimientos |
 |---|---|---|
+| v2.0 | Acceso por módulo y Log de Inteligencia (registro de personas con foto). | RF-28, RF-29 |
 | v1 (MVP) | Acceso + roles, selección de compañía, CRUD de datos maestros, pelotones, material serializado (alta/ubicación/estado/movimientos/baja), existencias por cantidad y préstamo de munición, entrega/devolución de existencias a un soldado, grado del soldado, búsqueda, campos personalizados, carga inicial serializada, ficha del soldado, cédula del soldado, devolución de préstamos de munición, préstamo temporal de armamento, selección global de compañía y/o depósito, usuario de solo consulta, respaldo en Excel (exportar y reestablecer), y app **móvil responsive e instalable (PWA)**. | RF-01 a RF-27 |
 | Siguiente | Importador de Excel autoservicio, carga de munición inicial, reportes/exportes, tablero de resumen por compañía, acuse de entrega. | — |
 | Algún día | Multi-unidad con configurador, app móvil, escaneo de serie. | — |
@@ -577,6 +617,11 @@ información se respalda. Los elementos dados de baja se conservan (no se elimin
 | P-5 | Confirmar el mapeo de códigos a nombres: A=Alcatraz, B=Bisonte, C=Córsega, D=Delta, E=Escorpión (ASPC e IR igual). | David | Antes de la carga |
 | P-6 | Munición: el archivo trae MATERIAL + cantidad (CARGOS SAP), falta el **número de lote** por cada material/compañía. David lo agregará. | David | Antes de la carga de munición |
 | P-7 | ¿Los cascos y otros elementos sin serie se prestan entre compañías, o solo la munición? | David | Fase siguiente |
+| P-8 | Log de Inteligencia: ¿la foto es obligatoria al registrar una persona nueva? Hoy: sí. | David | — |
+| P-9 | ¿El celular es obligatorio? Hoy: sí, de 7 a 15 dígitos. | David | — |
+| P-10 | ¿Procedencia y destino son texto libre o un catálogo? Hoy: texto libre con sugerencias. | David | — |
+| P-11 | ¿Un usuario Consulta de SIGA con el módulo de Inteligencia puede registrar pasos? Hoy: sí. | David | — |
+| P-12 | ¿Cuánto tiempo se conservan los registros y las fotos del log (habeas data)? Hoy: sin borrado. | David | — |
 
 ## Anexo A — Catálogo real de material (del Excel), por categoría
 

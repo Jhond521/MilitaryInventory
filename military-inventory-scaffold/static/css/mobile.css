@@ -1243,3 +1243,102 @@ body.siga-app {
     flex: 1;
   }
 }
+
+/* ===== Módulos (issue #38): selector de módulo y Log de Inteligencia ===== */
+.siga-header__compania + .siga-header__modulo {
+  margin-left: 0;
+}
+
+.siga-header__title + .siga-header__icon-btn {
+  margin-left: auto;
+}
+
+@media (max-width: 520px) {
+  .siga-header__modulo .siga-header__compania-label {
+    display: none;
+  }
+}
+
+.siga-intel-foto {
+  width: 96px;
+  height: 96px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #1b2433;
+  border: 2px solid var(--siga-header-rule);
+  flex-shrink: 0;
+}
+
+.siga-intel-foto--sm {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border-width: 1px;
+}
+
+.siga-intel-persona {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.siga-intel-cedula,
+.siga-table__serie.siga-intel-cedula {
+  font-family: var(--font-mono);
+}
+
+.siga-intel-cedula-input {
+  font-family: var(--font-mono);
+  font-size: 20px !important;
+  letter-spacing: 1px;
+  min-height: 48px;
+}
+
+.siga-field input[type="file"],
+.siga-field input[type="tel"] {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--siga-input-border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 14px;
+  min-height: 44px;
+}
+
+.siga-intel-fechas {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+
+.siga-intel-fechas label {
+  font-size: 12px;
+  color: var(--siga-text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.siga-intel-fechas input {
+  min-height: 40px;
+  border: 1px solid var(--siga-input-border);
+  border-radius: 8px;
+  padding: 0 8px;
+  font-family: inherit;
+}
+
+.siga-intel-paginacion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.siga-intel-paginacion a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}

@@ -1,0 +1,61 @@
+{% extends "inventory/base_mobile.html" %}
+{% block title %}Registrar paso{% endblock %}
+{% block content %}
+<h1 class="siga-page-title">Registrar paso</h1>
+
+{% if not cedula %}
+<div class="siga-page-subtitle">Escriba la cédula. Si la persona ya está registrada, solo se piden procedencia y destino.</div>
+<form method="get">
+  <div class="siga-field">
+    <label for="{{ cedula_form.cedula.id_for_label }}">{{ cedula_form.cedula.label }}</label>
+    {{ cedula_form.cedula }}
+    {% if cedula_form.cedula.errors %}<div class="siga-field-error">{{ cedula_form.cedula.errors|join:" " }}</div>{% endif %}
+  </div>
+  <button type="submit" class="siga-btn-primary">Continuar</button>
+</form>
+{% else %}
+
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  <input type="hidden" name="cedula" value="{{ cedula }}">
+
+  {% if persona %}
+  <div class="siga-detail-header">
+    <div class="siga-intel-persona">
+      <img class="siga-intel-foto" src="{% url 'inteligencia:persona_foto' persona.pk %}" alt="Foto de {{ persona.nombres }}">
+      <div>
+        <div class="siga-page-title" style="margin:0;">{{ persona.nombres }}</div>
+        <div class="siga-detail-header__sub"><span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span> · Cel. {{ persona.celular }}</div>
+        <div class="siga-detail-header__sub">Ya registrada · {{ persona.pasos.count }} paso{{ persona.pasos.count|pluralize }}</div>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="siga-page-subtitle">Persona nueva · <span class="siga-intel-cedula">C.C. {{ cedula }}</span></div>
+  {% if persona_form.non_field_errors %}<div class="siga-field-error" style="margin-bottom:14px;">{{ persona_form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for field in persona_form %}
+  <div class="siga-field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.errors %}<div class="siga-field-error">{{ field.errors|join:" " }}</div>{% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if paso_form.non_field_errors %}<div class="siga-field-error" style="margin-bottom:14px;">{{ paso_form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for field in paso_form %}
+  <div class="siga-field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.errors %}<div class="siga-field-error">{{ field.errors|join:" " }}</div>{% endif %}
+  </div>
+  {% endfor %}
+  <datalist id="lista-procedencias">{% for valor in procedencias %}<option value="{{ valor }}">{% endfor %}</datalist>
+  <datalist id="lista-destinos">{% for valor in destinos %}<option value="{{ valor }}">{% endfor %}</datalist>
+
+  <div class="siga-help-text" style="margin-bottom:12px;">La fecha y la hora se guardan automáticamente.</div>
+  <button type="submit" class="siga-btn-primary">Guardar paso</button>
+</form>
+<a class="siga-btn-secondary" style="display:block; text-decoration:none; margin-top:10px;" href="{% url 'inteligencia:paso_registrar' %}">Otra cédula</a>
+{% endif %}
+{% endblock %}

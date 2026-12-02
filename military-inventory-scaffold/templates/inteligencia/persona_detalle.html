@@ -1,0 +1,37 @@
+{% extends "inventory/base_mobile.html" %}
+{% block title %}{{ persona.nombres }}{% endblock %}
+{% block content %}
+<div class="siga-detail-header">
+  <div class="siga-intel-persona">
+    <img class="siga-intel-foto" src="{% url 'inteligencia:persona_foto' persona.pk %}" alt="Foto de {{ persona.nombres }}">
+    <div>
+      <h1 class="siga-page-title" style="margin:0;">{{ persona.nombres }}</h1>
+      <div class="siga-detail-header__sub"><span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span> · Cel. {{ persona.celular }}</div>
+      <div class="siga-detail-header__sub">Registrada el {{ persona.creado_en|date:"d/m/Y H:i" }} por {{ persona.creado_por.email }}</div>
+    </div>
+  </div>
+  <div class="siga-detail-header__actions">
+    <a class="siga-btn-primary" style="width:auto; height:auto; padding:0 18px; line-height:44px; text-decoration:none; display:inline-block;" href="{% url 'inteligencia:paso_registrar' %}?cedula={{ persona.cedula }}">Registrar nuevo paso</a>
+    {% if user.is_admin_role %}
+    <a class="siga-btn-secondary" style="width:auto; height:auto; padding:0 18px; line-height:42px; text-decoration:none;" href="{% url 'inteligencia:persona_editar' persona.pk %}">Editar</a>
+    {% endif %}
+  </div>
+</div>
+
+<section class="siga-detail-panel" aria-labelledby="pasos-titulo">
+  <div class="siga-detail-panel__title" id="pasos-titulo">Historial de pasos ({{ pasos|length }})</div>
+  <div class="siga-card-list">
+    {% for paso in pasos %}
+    <div class="siga-card siga-intel-paso">
+      <div class="siga-card__top">
+        <strong>{{ paso.procedencia }} → {{ paso.destino }}</strong>
+        <span class="siga-card__meta">{{ paso.fecha_hora|date:"d/m/Y H:i" }}</span>
+      </div>
+      <div class="siga-card__meta"><span>Registró: {{ paso.usuario.email }}</span></div>
+    </div>
+    {% empty %}
+    <p class="siga-empty">Sin pasos registrados.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

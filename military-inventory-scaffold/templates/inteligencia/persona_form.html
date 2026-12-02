@@ -1,0 +1,23 @@
+{% extends "inventory/base_mobile.html" %}
+{% block title %}Editar {{ persona.nombres }}{% endblock %}
+{% block content %}
+<h1 class="siga-page-title">Editar persona</h1>
+<div class="siga-page-subtitle"><span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span> · la cédula no se puede cambiar</div>
+<div class="siga-intel-persona" style="margin-bottom:14px;">
+  <img class="siga-intel-foto" src="{% url 'inteligencia:persona_foto' persona.pk %}" alt="Foto actual de {{ persona.nombres }}">
+  <div class="siga-help-text">Deje la foto vacía para conservar la actual.</div>
+</div>
+<form method="post" enctype="multipart/form-data">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="siga-field-error" style="margin-bottom:14px;">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for field in form %}
+  <div class="siga-field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {{ field }}
+    {% if field.errors %}<div class="siga-field-error">{{ field.errors|join:" " }}</div>{% endif %}
+  </div>
+  {% endfor %}
+  <button type="submit" class="siga-btn-primary">Guardar</button>
+</form>
+<a class="siga-btn-secondary" style="display:block; text-decoration:none; margin-top:10px;" href="{% url 'inteligencia:persona_detalle' persona.pk %}">Cancelar</a>
+{% endblock %}

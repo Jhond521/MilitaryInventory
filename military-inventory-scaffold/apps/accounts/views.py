@@ -2,20 +2,33 @@
 all in SIGA's own mobile-first design — replaces the Django admin's built-in
 versions of these now that the admin is being retired.
 """
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.forms import SetPasswordForm
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
 
 from .forms import UsuarioForm
 from .models import User
-from .permissions import requiere_admin, requiere_autorizado
+from .permissions import requiere_admin, requiere_ambos_modulos, requiere_autorizado
+
+
+def url_inicio(user) -> str:
+    """Where a user lands after login, by module (issue #38)."""
+    if user.tiene_ambos:
+        return reverse("elegir_modulo")
+    if user.tiene_inteligencia:
+        return reverse("inteligencia:paso_list")
+    return reverse(settings.LOGIN_REDIRECT_URL)
 
 
 class LoginView(auth_views.LoginView):
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
+
+    def get_default_redirect_url(self):
+        return url_inicio(self.request.user)
 
     def form_valid(self, form):
         response = super().form_valid(form)
@@ -41,6 +54,14 @@ class PasswordChangeView(auth_views.PasswordChangeView):
 
 class PasswordChangeDoneView(auth_views.PasswordChangeDoneView):
     template_name = "accounts/password_change_done.html"
+
+
+@requiere_ambos_modulos
+def elegir_modulo(request):
+    """Module picker for users with both SIGA and the Log de Inteligencia
+    (issue #38). Single-module users get a 403 (ModuloMiddleware exempts the
+    path, the decorator gates it)."""
+    return render(request, "accounts/elegir_modulo.html")
 
 
 @requiere_autorizado

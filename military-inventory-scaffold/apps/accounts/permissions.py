@@ -31,6 +31,21 @@ def puede_operar(user) -> bool:
     return usuario_autorizado(user) and user.puede_operar
 
 
+def tiene_inteligencia(user) -> bool:
+    """Log de Inteligencia (issue #38): any active user with that module.
+    There are no roles inside the module — everyone with access registers
+    and consults."""
+    return usuario_autorizado(user) and user.tiene_inteligencia
+
+
+def es_admin_inteligencia(user) -> bool:
+    return tiene_inteligencia(user) and user.is_admin_role
+
+
+def tiene_ambos_modulos(user) -> bool:
+    return usuario_autorizado(user) and user.tiene_ambos
+
+
 def _requiere(test_func):
     """Como `user_passes_test`, pero con el mismo criterio que
     `UserPassesTestMixin` en vistas basadas en clase (`crud.py`): un usuario
@@ -55,3 +70,6 @@ def _requiere(test_func):
 requiere_autorizado = _requiere(usuario_autorizado)
 requiere_operador = _requiere(puede_operar)
 requiere_admin = _requiere(es_administrador)
+requiere_inteligencia = _requiere(tiene_inteligencia)
+requiere_admin_inteligencia = _requiere(es_admin_inteligencia)
+requiere_ambos_modulos = _requiere(tiene_ambos_modulos)

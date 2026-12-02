@@ -9,6 +9,7 @@
   <div class="siga-field">
     <label for="{{ field.id_for_label }}">{{ field.label }}</label>
     {{ field }}
+    {% if field.help_text %}<div class="siga-help-text">{{ field.help_text }}</div>{% endif %}
     {% if field.errors %}<div class="siga-field-error">{{ field.errors|join:" " }}</div>{% endif %}
   </div>
   {% endfor %}

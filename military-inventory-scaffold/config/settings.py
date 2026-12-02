@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.accounts",
     "apps.inventory",
+    "apps.inteligencia",
 ]
 
 MIDDLEWARE = [
@@ -42,6 +43,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.accounts.middleware.ModuloMiddleware",
     "apps.inventory.middleware.CompaniaContextMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -60,6 +62,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "apps.inventory.context_processors.compania_actual",
+                "apps.accounts.context_processors.modulo_activo",
             ],
         },
     },
@@ -95,14 +98,42 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_URL = "media/"  # never served directly: photos go through an authenticated view
+
+# Uploaded files (issue #38 photos, ADR-0009). In Railway they go to a private
+# Storage Bucket (S3-compatible) whenever its variables are present; without
+# them (local dev) they fall back to MEDIA_ROOT on disk.
+AWS_S3_BUCKET_NAME = os.getenv("AWS_S3_BUCKET_NAME", "")
+if AWS_S3_BUCKET_NAME:
+    _default_storage = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": AWS_S3_BUCKET_NAME,
+            "endpoint_url": os.getenv("AWS_ENDPOINT_URL") or None,
+            "region_name": os.getenv("AWS_DEFAULT_REGION") or None,
+            "access_key": os.getenv("AWS_ACCESS_KEY_ID", ""),
+            "secret_key": os.getenv("AWS_SECRET_ACCESS_KEY", ""),
+            "addressing_style": os.getenv("AWS_S3_ADDRESSING_STYLE", "virtual"),
+            "signature_version": "s3v4",
+            "default_acl": None,
+            "querystring_auth": True,
+            "file_overwrite": False,
+        },
+    }
+else:
+    _default_storage = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+
 STORAGES = {
-    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "default": _default_storage,
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "accounts:login"
+# Users with a single module; with both they land on /modulo/ (issue #38,
+# see apps.accounts.views.LoginView.get_default_redirect_url).
 LOGIN_REDIRECT_URL = "inventory:armamento_list"
 
 # --- SIGA domain config -------------------------------------------------

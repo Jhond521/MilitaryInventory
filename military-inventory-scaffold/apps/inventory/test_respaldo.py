@@ -228,7 +228,7 @@ class ExportarRespaldoTests(RespaldoBase):
         self.assertIsNotNone(timezone.datetime.fromisoformat(meta["generado"]).tzinfo)
         self.assertEqual(meta["migracion_inventory"], respaldo.ultimas_migraciones()["inventory"])
         self.assertEqual(meta["migracion_accounts"], respaldo.ultimas_migraciones()["accounts"])
-        self.assertTrue(meta["migracion_accounts"].startswith("0002"))
+        self.assertTrue(meta["migracion_accounts"].startswith("0004"))
 
     def test_relaciones_por_id(self):
         """#33 AC-6 — FKs como <campo>_id; cada id no vacío existe en su hoja."""
