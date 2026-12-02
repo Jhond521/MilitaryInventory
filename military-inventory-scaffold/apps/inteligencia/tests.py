@@ -557,6 +557,39 @@ class LogInteligenciaTests(_Base):
         self.assertEqual(self.client.get("/manifest.json").status_code, 200)
         self.assertEqual(self.client.get("/sw.js").status_code, 200)
         response = self.client.get(self.url, {"cedula": "999888"})
-        self.assertContains(response, 'accept="image/*"')
-        self.assertContains(response, 'capture="environment"')
         self.assertContains(response, 'enctype="multipart/form-data"')
+
+    def test_foto_por_archivo_o_camara(self):
+        """#38 AC-18 — el campo Foto ofrece "Subir archivo" (input de archivo, sin `capture`
+        para no ocultar la galería) y "Tomar foto" con la cámara/webcam vía getUserMedia, que
+        deja la captura en el mismo input `foto`. Igual en Registrar y en Editar persona."""
+        persona = self._persona()
+        self._login(self.admin)
+        for url in [
+            f"{self.url}?cedula=999888",
+            reverse("inteligencia:persona_editar", args=[persona.pk]),
+        ]:
+            with self.subTest(url=url):
+                html = self.client.get(url).content.decode()
+                self.assertEqual(html.count('name="foto"'), 1)
+                self.assertIn('accept="image/*"', html)
+                self.assertNotIn("capture=", html)
+                self.assertIn("Subir archivo", html)
+                self.assertIn("Tomar foto", html)
+                self.assertIn("data-foto-abrir", html)
+                self.assertIn("getUserMedia", html)
+                self.assertIn("DataTransfer", html)
+                self.assertIn("window.isSecureContext", html)
+
+        # A camera capture arrives as an ordinary JPEG upload named camara.jpg.
+        self._login(self.intel)
+        captura = _jpeg(1280, 960)
+        captura.name = "camara.jpg"
+        response = self.client.post(
+            self.url,
+            {"cedula": "999888", "nombres": "Desde Cámara", "celular": "3001112233",
+             "procedencia": "A", "destino": "B", "foto": captura},
+        )
+        nueva = Persona.objects.get(cedula="999888")
+        self.assertRedirects(response, reverse("inteligencia:persona_detalle", args=[nueva.pk]))
+        self.assertTrue(nueva.foto.name.endswith(".jpg"))

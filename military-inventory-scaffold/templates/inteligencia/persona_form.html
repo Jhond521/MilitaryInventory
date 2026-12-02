@@ -11,11 +11,15 @@
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="siga-field-error" style="margin-bottom:14px;">{{ form.non_field_errors|join:" " }}</div>{% endif %}
   {% for field in form %}
+  {% if field.name == "foto" %}
+  {% include "inteligencia/_foto_input.html" with field=field %}
+  {% else %}
   <div class="siga-field">
     <label for="{{ field.id_for_label }}">{{ field.label }}</label>
     {{ field }}
     {% if field.errors %}<div class="siga-field-error">{{ field.errors|join:" " }}</div>{% endif %}
   </div>
+  {% endif %}
   {% endfor %}
   <button type="submit" class="siga-btn-primary">Guardar</button>
 </form>

@@ -1,0 +1,141 @@
+{% comment %}
+  Photo field (issue #38): pick a file OR take the picture live with the
+  device camera (desktop webcam, phone front/back camera) via getUserMedia.
+  The captured frame is put into the same <input type="file" name="foto">
+  through DataTransfer, so the server receives a normal upload either way.
+  getUserMedia needs a secure context (HTTPS or localhost); where it isn't
+  available the "Tomar foto" button stays hidden and the file input remains
+  (on a phone it still offers the camera app).
+  Usage: {% include "inteligencia/_foto_input.html" with field=form.foto %}
+{% endcomment %}
+<div class="siga-field siga-foto" data-foto>
+  <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} (opcional){% endif %}</label>
+
+  <div class="siga-foto__acciones">
+    <button type="button" class="siga-btn-secondary siga-foto__btn" data-foto-abrir hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      Tomar foto
+    </button>
+    <label class="siga-btn-secondary siga-foto__btn" for="{{ field.id_for_label }}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+      Subir archivo
+    </label>
+  </div>
+  <div class="siga-foto__input">{{ field }}</div>
+
+  <div class="siga-foto__camara" data-foto-camara hidden>
+    <video class="siga-foto__video" data-foto-video autoplay playsinline muted></video>
+    <div class="siga-foto__acciones">
+      <button type="button" class="siga-btn-primary siga-foto__btn" data-foto-capturar>Capturar</button>
+      <button type="button" class="siga-btn-secondary siga-foto__btn" data-foto-girar hidden>Cambiar cámara</button>
+      <button type="button" class="siga-btn-secondary siga-foto__btn" data-foto-cancelar>Cancelar</button>
+    </div>
+  </div>
+
+  <div class="siga-foto__preview" data-foto-preview hidden>
+    <img class="siga-intel-foto" data-foto-img alt="Vista previa de la foto">
+    <div>
+      <div class="siga-help-text" data-foto-nombre></div>
+      <button type="button" class="siga-foto__quitar" data-foto-quitar>Quitar</button>
+    </div>
+  </div>
+
+  <div class="siga-help-text siga-foto__error" data-foto-error hidden></div>
+  {% if field.errors %}<div class="siga-field-error">{{ field.errors|join:" " }}</div>{% endif %}
+</div>
+
+<script>
+(function () {
+  const raiz = document.currentScript.previousElementSibling;
+  const input = raiz.querySelector('input[type="file"]');
+  const $ = (sel) => raiz.querySelector(sel);
+  const abrir = $("[data-foto-abrir]"), camara = $("[data-foto-camara]"), video = $("[data-foto-video]");
+  const capturar = $("[data-foto-capturar]"), girar = $("[data-foto-girar]"), cancelar = $("[data-foto-cancelar]");
+  const preview = $("[data-foto-preview]"), img = $("[data-foto-img]"), nombre = $("[data-foto-nombre]");
+  const quitar = $("[data-foto-quitar]"), error = $("[data-foto-error]");
+  let stream = null, modo = "environment", urlPreview = null;
+
+  const puedeCamara = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+    && typeof DataTransfer !== "undefined";
+  if (puedeCamara) abrir.hidden = false;
+
+  function mostrarError(texto) { error.textContent = texto; error.hidden = !texto; }
+
+  function detener() {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+    video.srcObject = null;
+    camara.hidden = true;
+  }
+
+  function mostrarPreview(archivo, etiqueta) {
+    if (urlPreview) URL.revokeObjectURL(urlPreview);
+    urlPreview = URL.createObjectURL(archivo);
+    img.src = urlPreview;
+    nombre.textContent = etiqueta;
+    preview.hidden = false;
+  }
+
+  async function iniciar() {
+    detener();
+    mostrarError("");
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: modo }, width: { ideal: 1280 }, height: { ideal: 960 } },
+        audio: false,
+      });
+    } catch (e) {
+      mostrarError(e && e.name === "NotAllowedError"
+        ? "No se dio permiso para usar la cámara. Puede subir un archivo."
+        : "No se encontró una cámara disponible. Puede subir un archivo.");
+      return;
+    }
+    video.srcObject = stream;
+    camara.hidden = false;
+    try {
+      const dispositivos = await navigator.mediaDevices.enumerateDevices();
+      girar.hidden = dispositivos.filter((d) => d.kind === "videoinput").length < 2;
+    } catch (e) { girar.hidden = true; }
+  }
+
+  abrir.addEventListener("click", iniciar);
+  cancelar.addEventListener("click", detener);
+  girar.addEventListener("click", () => { modo = modo === "environment" ? "user" : "environment"; iniciar(); });
+
+  capturar.addEventListener("click", () => {
+    if (!video.videoWidth) return;
+    const lienzo = document.createElement("canvas");
+    lienzo.width = video.videoWidth;
+    lienzo.height = video.videoHeight;
+    lienzo.getContext("2d").drawImage(video, 0, 0);
+    lienzo.toBlob((blob) => {
+      if (!blob) { mostrarError("No se pudo capturar la foto. Intente de nuevo."); return; }
+      const archivo = new File([blob], "camara.jpg", { type: "image/jpeg" });
+      const dt = new DataTransfer();
+      dt.items.add(archivo);
+      input.files = dt.files;
+      detener();
+      mostrarPreview(archivo, "Foto tomada con la cámara");
+    }, "image/jpeg", 0.9);
+  });
+
+  input.addEventListener("change", () => {
+    if (input.files && input.files[0]) {
+      detener();
+      mostrarError("");
+      mostrarPreview(input.files[0], input.files[0].name);
+    } else {
+      preview.hidden = true;
+    }
+  });
+
+  quitar.addEventListener("click", () => {
+    input.value = "";
+    preview.hidden = true;
+    if (urlPreview) URL.revokeObjectURL(urlPreview);
+    urlPreview = null;
+  });
+
+  window.addEventListener("pagehide", detener);
+})();
+</script>

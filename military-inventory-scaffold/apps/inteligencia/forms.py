@@ -39,7 +39,9 @@ def _widget_foto(requerida=True):
         label="Foto",
         required=requerida,
         widget=forms.FileInput(
-            attrs={"accept": "image/*", "capture": "environment"}
+            # No `capture`: on phones it would force the camera and hide the
+            # gallery. Live camera capture is done in _foto_input.html instead.
+            attrs={"accept": "image/*"}
         ),
         error_messages={"required": "La foto es obligatoria."},
     )
