@@ -1,0 +1,146 @@
+{
+  "ticket": 40,
+  "title": "Log de Inteligencia agrupado por persona",
+  "compania": null,
+  "setup": "from django.contrib.auth import get_user_model\nfrom apps.inteligencia.models import Persona, Paso\nU = get_user_model()\nintel = U.objects.create_user(email='qa-intel-40@example.invalid', password='Qa-clave-40-x', role='ENLACE', modulos='INTELIGENCIA')\nsiga = U.objects.create_user(email='qa-siga-40@example.invalid', password='Qa-clave-40-x', role='CONSULTA', modulos='SIGA')\n# Photo name only: nothing is uploaded to the bucket, so the rollback leaves no file behind.\nmk = lambda ced, nom: Persona.objects.create(cedula=ced, nombres=nom, celular='3005550040', foto='inteligencia/personas/qa-40-sin-archivo.jpg', creado_por=intel)\ndef paso(p, cuando, o, d):\n    x = Paso.objects.create(persona=p, procedencia=o, destino=d, usuario=intel)\n    Paso.objects.filter(pk=x.pk).update(fecha_hora=cuando)\nana = mk('990400001', 'QA Ána Cuarenta')\nbeto = mk('990400002', 'QA Beto Cuarenta')\nsin = mk('990400003', 'QA Sinpasos Cuarenta')\npaso(ana, '2001-03-01T08:00:00-05:00', 'QA-O1', 'QA-D1')\npaso(ana, '2001-03-03T08:00:00-05:00', 'QA-O2', 'QA-D2')\npaso(ana, '2001-03-05T09:30:00-05:00', 'QA-O3', 'QA-D3')\npaso(beto, '2001-03-06T10:00:00-05:00', 'QA-B1', 'QA-BD1')\nctx.update(intel=intel, siga=siga, ana=ana, beto=beto, sin=sin)",
+  "checks": [
+    {
+      "name": "#40 AC-1 una sola tarjeta por persona; la de 3 pasos dice '3 pasos'",
+      "path": "/inteligencia/?q=990400",
+      "login_as": "intel",
+      "contains": [
+        "3 pasos",
+        "1 paso<"
+      ],
+      "assert": "body.count('siga-intel-persona-fila') == 2 and body.count('QA Ána Cuarenta') == 1"
+    },
+    {
+      "name": "#40 AC-2 orden por último paso: Beto (06/03) antes que Ána (05/03)",
+      "path": "/inteligencia/?q=990400",
+      "assert": "body.index('QA Beto Cuarenta') < body.index('QA Ána Cuarenta')"
+    },
+    {
+      "name": "#40 AC-2 Ána registra un paso nuevo y pasa a ser la primera",
+      "path": "/inteligencia/registrar/",
+      "method": "post",
+      "data": {
+        "cedula": "990400001",
+        "procedencia": "QA-Nuevo",
+        "destino": "QA-Ahora"
+      },
+      "status": [
+        302
+      ],
+      "assert": "ctx['ana'].pasos.count() == 4"
+    },
+    {
+      "name": "#40 AC-2 tras el paso nuevo Ána queda primero, con 4 pasos y el último trayecto",
+      "path": "/inteligencia/?q=990400",
+      "contains": [
+        "4 pasos",
+        "QA-Nuevo → QA-Ahora"
+      ],
+      "assert": "body.index('QA Ána Cuarenta') < body.index('QA Beto Cuarenta')"
+    },
+    {
+      "name": "#40 AC-3 tarjeta: número, nombres, cédula, fecha/hora y trayecto del último paso, conteo",
+      "path": "/inteligencia/?q=990400&hasta=2001-03-31",
+      "contains": [
+        "siga-pick-item__num\">1<",
+        "siga-pick-item__num\">2<",
+        "QA Beto Cuarenta",
+        "C.C. 990400002",
+        "06/03/2001 10:00",
+        "QA-B1 → QA-BD1",
+        "C.C. 990400001",
+        "05/03/2001 09:30",
+        "QA-O3 → QA-D3",
+        "3 pasos"
+      ],
+      "not_contains": [
+        "QA-O1 → QA-D1",
+        "QA-O2 → QA-D2"
+      ]
+    },
+    {
+      "name": "#40 AC-4 cada tarjeta enlaza a la ficha de la persona",
+      "path": "/inteligencia/?q=990400",
+      "contains": [
+        "href=\"/inteligencia/personas/{ctx[ana].pk}/\"",
+        "href=\"/inteligencia/personas/{ctx[beto].pk}/\""
+      ]
+    },
+    {
+      "name": "#40 AC-4 la ficha abre con todos los pasos (4)",
+      "path": "/inteligencia/personas/{ctx[ana].pk}/",
+      "assert": "body.count('siga-card siga-intel-paso') == 4"
+    },
+    {
+      "name": "#40 AC-5 búsqueda por nombre sin tildes ni mayúsculas devuelve la persona",
+      "path": "/inteligencia/?q=ANA%20CUARENTA",
+      "contains": [
+        "QA Ána Cuarenta",
+        "1 persona"
+      ],
+      "not_contains": [
+        "QA Beto Cuarenta"
+      ]
+    },
+    {
+      "name": "#40 AC-5 búsqueda por cédula con puntos",
+      "path": "/inteligencia/?q=990.400.002",
+      "contains": [
+        "QA Beto Cuarenta"
+      ],
+      "not_contains": [
+        "QA Ána Cuarenta"
+      ]
+    },
+    {
+      "name": "#40 AC-5 rango de fechas: solo personas con pasos en el rango; último paso y conteo del rango",
+      "path": "/inteligencia/?q=990400&desde=2001-03-01&hasta=2001-03-03",
+      "contains": [
+        "QA Ána Cuarenta",
+        "2 pasos",
+        "QA-O2 → QA-D2",
+        "03/03/2001 08:00",
+        "1 persona"
+      ],
+      "not_contains": [
+        "QA Beto Cuarenta",
+        "QA-O3 → QA-D3"
+      ]
+    },
+    {
+      "name": "#40 AC-6 persona sin pasos no aparece",
+      "path": "/inteligencia/?q=990400003",
+      "contains": [
+        "0 personas"
+      ],
+      "not_contains": [
+        "QA Sinpasos Cuarenta"
+      ]
+    },
+    {
+      "name": "#40 AC-7 la lista agrupada no trae nada de SIGA",
+      "path": "/inteligencia/?q=990400",
+      "not_contains": [
+        "Inventario",
+        "Consumo",
+        "Compañía",
+        "Soldados",
+        "Movimientos",
+        "/compania/",
+        "/modulo/"
+      ]
+    },
+    {
+      "name": "#40 AC-7 usuario solo SIGA recibe 403 en /inteligencia/",
+      "path": "/inteligencia/",
+      "login_as": "siga",
+      "status": [
+        403
+      ]
+    }
+  ]
+}

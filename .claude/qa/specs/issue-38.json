@@ -375,20 +375,19 @@
       ]
     },
     {
-      "name": "#38 AC-11 log busca por cédula y numera",
+      "name": "#38 AC-11 log busca por cédula y numera (agrupado por persona desde #40)",
       "path": "/inteligencia/?q=990.380.001",
       "contains": [
         "QA Núñez Treintayocho",
-        "QA-Caruru",
+        "QA-X → QA-Y",
         "siga-pick-item__num\">1<",
-        "siga-pick-item__num\">3<",
-        "qa-intel-38@example.invalid"
+        "3 pasos"
       ]
     },
     {
-      "name": "#38 AC-11 log del más reciente al más antiguo",
+      "name": "#38 AC-11 log agrupado: una fila por persona (desde #40; el orden de pasos lo cubre AC-12)",
       "path": "/inteligencia/?q=990380001",
-      "assert": "body.index('QA-Y') < body.index('QA-Caruru') < body.index('QA-Apiay')"
+      "assert": "body.count('siga-intel-persona-fila') == 1"
     },
     {
       "name": "#38 AC-11 búsqueda por nombre sin tildes ni mayúsculas",
@@ -404,7 +403,7 @@
         "QA Núñez Treintayocho"
       ],
       "contains": [
-        "0 registros"
+        "0 personas"
       ]
     },
     {
