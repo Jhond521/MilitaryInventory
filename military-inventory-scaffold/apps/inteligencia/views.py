@@ -9,7 +9,7 @@ from datetime import datetime, time
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Max, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -30,14 +30,14 @@ def _parse_fecha(valor):
         return None
 
 
-def _buscar_pasos(qs, q):
+def _buscar_personas(qs, q):
     """Cédula (normalized like RF-21) or name, ignoring accents and case."""
     if not q:
         return qs
-    filtro = Q(persona__nombres_busqueda__contains=normalizar_texto(q))
+    filtro = Q(nombres_busqueda__contains=normalizar_texto(q))
     cedula = normalizar_cedula(q)
     if cedula.isascii() and cedula.isdigit():
-        filtro |= Q(persona__cedula__contains=cedula)
+        filtro |= Q(cedula__contains=cedula)
     return qs.filter(filtro)
 
 
@@ -55,25 +55,48 @@ def _sugerencias():
 
 @requiere_inteligencia
 def paso_list(request):
-    qs = Paso.objects.select_related("persona", "usuario")
+    """The log grouped by persona (issue #40): one row per persona with at least
+    one paso, newest last paso first. The date filter narrows which pasos count,
+    so the last paso, the order and the count only use pasos inside the range."""
     q = request.GET.get("q", "").strip()
-    qs = _buscar_pasos(qs, q)
-
     desde = _parse_fecha(request.GET.get("desde"))
     hasta = _parse_fecha(request.GET.get("hasta"))
     tz = timezone.get_current_timezone()
+    limites = {}
     if desde:
-        qs = qs.filter(fecha_hora__gte=timezone.make_aware(datetime.combine(desde, time.min), tz))
+        limites["fecha_hora__gte"] = timezone.make_aware(datetime.combine(desde, time.min), tz)
     if hasta:
-        qs = qs.filter(fecha_hora__lte=timezone.make_aware(datetime.combine(hasta, time.max), tz))
+        limites["fecha_hora__lte"] = timezone.make_aware(datetime.combine(hasta, time.max), tz)
+    rango = Q(**limites)
+    rango_persona = (
+        Q(**{f"pasos__{campo}": valor for campo, valor in limites.items()}) if limites else None
+    )
 
-    pagina = Paginator(qs, POR_PAGINA).get_page(request.GET.get("page"))
+    personas = (
+        _buscar_personas(Persona.objects.all(), q)
+        .annotate(
+            ultimo=Max("pasos__fecha_hora", filter=rango_persona),
+            num_pasos=Count("pasos", filter=rango_persona),
+        )
+        .filter(num_pasos__gt=0)
+        .order_by("-ultimo", "-pk")
+    )
+    pagina = Paginator(personas, POR_PAGINA).get_page(request.GET.get("page"))
+
+    # The last paso in range of each persona on this page, in one query.
+    ultimos = {}
+    pasos = Paso.objects.filter(rango, persona__in=[p.pk for p in pagina.object_list])
+    for paso in pasos.order_by("persona_id", "-fecha_hora", "-pk"):
+        ultimos.setdefault(paso.persona_id, paso)
+    for persona in pagina.object_list:
+        persona.ultimo_en_rango = ultimos.get(persona.pk)
+
     return render(
         request,
         "inteligencia/paso_list.html",
         {
             "pagina": pagina,
-            "pasos": pagina.object_list,
+            "personas": pagina.object_list,
             "total": pagina.paginator.count,
             "q": q,
             "desde": desde.isoformat() if desde else "",

@@ -370,37 +370,112 @@ class LogInteligenciaTests(_Base):
         self.assertEqual(paso.usuario, self.intel)
         self.assertGreater(paso.fecha_hora.year, 2001)
 
-    def test_log_lista_numera_busca_y_filtra(self):
-        """#38 AC-11 — /inteligencia/ lista del más reciente al más antiguo, numerado, con
-        búsqueda por cédula o nombre (sin tildes ni mayúsculas) y filtro por fechas."""
-        pedro = self._persona(pasos=2)
-        ana = self._persona(cedula="52000111", nombres="Ana Martínez")
-        Paso.objects.create(persona=ana, procedencia="Granada", destino="Apiay", usuario=self.intel)
-        viejo = pedro.pasos.order_by("pk").first()
-        Paso.objects.filter(pk=viejo.pk).update(fecha_hora="2026-01-15T10:00:00-05:00")
-
-        response = self.client.get(reverse("inteligencia:paso_list"))
-        pasos = list(response.context["pasos"])
-        self.assertEqual(pasos[0].persona, ana)
-        self.assertEqual(pasos[-1], viejo)
-        self.assertEqual(response.context["total"], 3)
-        html = response.content.decode()
-        for texto in ["52000111", "Ana Martínez", "Granada", "Apiay", "intel@example.com"]:
-            self.assertIn(texto, html)
-        self.assertIn('siga-pick-item__num">3<', html)
-
-        for q in ["martinez", "MARTÍNEZ", "52.000", "52000111"]:
-            with self.subTest(q=q):
-                pasos = list(self.client.get(reverse("inteligencia:paso_list"), {"q": q})
-                             .context["pasos"])
-                self.assertEqual([p.persona for p in pasos], [ana])
-
-        response = self.client.get(
-            reverse("inteligencia:paso_list"), {"desde": "2026-01-15", "hasta": "2026-01-15"}
+    def _paso(self, persona, cuando, procedencia="A", destino="B"):
+        paso = Paso.objects.create(
+            persona=persona, procedencia=procedencia, destino=destino, usuario=self.intel
         )
-        self.assertEqual(list(response.context["pasos"]), [viejo])
-        response = self.client.get(reverse("inteligencia:paso_list"), {"desde": "2026-01-16"})
-        self.assertEqual(response.context["total"], 2)
+        Paso.objects.filter(pk=paso.pk).update(fecha_hora=cuando)
+        return paso
+
+    def _lista(self, **params):
+        return self.client.get(reverse("inteligencia:paso_list"), params)
+
+    def test_log_agrupa_una_fila_por_persona(self):
+        """#40 AC-1 — /inteligencia/ muestra una sola tarjeta por persona aunque tenga varios
+        pasos: una persona con 3 pasos aparece una vez, con "3 pasos". (Reemplaza la lista por
+        paso de #38 AC-11.)"""
+        self._persona(pasos=3)
+        response = self._lista()
+        self.assertEqual(response.context["total"], 1)
+        self.assertContains(response, 'class="siga-card siga-intel-persona-fila"', count=1)
+        self.assertContains(response, "Pedro Gómez", count=1)
+        self.assertContains(response, "3 pasos")
+
+    def test_log_ordena_por_ultimo_paso(self):
+        """#40 AC-2 — las personas salen por la fecha de su último paso, la más reciente
+        primero; si B vuelve a pasar, B queda primero."""
+        ana = self._persona(cedula="52000111", nombres="Ana Martínez")
+        beto = self._persona(cedula="52000222", nombres="Beto Ruiz")
+        self._paso(ana, "2026-03-01T08:00:00-05:00")
+        self._paso(ana, "2026-03-03T08:00:00-05:00")
+        self._paso(beto, "2026-03-02T08:00:00-05:00")
+        self.assertEqual(list(self._lista().context["personas"]), [ana, beto])
+        self._paso(beto, "2026-03-04T08:00:00-05:00")
+        self.assertEqual(list(self._lista().context["personas"]), [beto, ana])
+
+    def test_log_tarjeta_muestra_ultimo_paso_y_enlaza_a_la_ficha(self):
+        """#40 AC-3 y AC-4 — la tarjeta muestra número, nombres, cédula, fecha/hora y
+        procedencia → destino del último paso y el conteo, y enlaza a la ficha."""
+        ana = self._persona(cedula="52000111", nombres="Ana Martínez")
+        beto = self._persona(cedula="52000222", nombres="Beto Ruiz")
+        self._paso(ana, "2026-03-01T08:00:00-05:00", "Granada", "Apiay")
+        self._paso(ana, "2026-03-05T09:30:00-05:00", "Puerto López", "Caruru")
+        self._paso(beto, "2026-03-02T08:00:00-05:00")
+        html = self._lista().content.decode()
+        for texto in ["Ana Martínez", "C.C. 52000111", "05/03/2026 09:30",
+                      "Puerto López → Caruru", "2 pasos", "1 paso<",
+                      'siga-pick-item__num">1<', 'siga-pick-item__num">2<',
+                      f'href="{reverse("inteligencia:persona_detalle", args=[ana.pk])}"',
+                      f'href="{reverse("inteligencia:persona_detalle", args=[beto.pk])}"']:
+            self.assertIn(texto, html)
+        self.assertNotIn("Granada → Apiay", html)
+
+    def test_log_numeracion_continua_entre_paginas(self):
+        """#40 AC-3 — el número de fila sigue entre páginas (100 por página)."""
+        for i in range(101):
+            self._paso(self._persona(cedula=f"7000{i:04d}", nombres=f"Persona {i}"),
+                       f"2026-02-01T08:{i % 60:02d}:00-05:00")
+        response = self._lista(page=2)
+        self.assertEqual(len(response.context["personas"]), 1)
+        self.assertContains(response, 'siga-pick-item__num">101<')
+
+    def test_log_busca_y_filtra_personas(self):
+        """#40 AC-5 — ?q= por cédula o nombre (sin tildes ni mayúsculas) devuelve personas;
+        ?desde=/?hasta= deja solo personas con pasos en el rango, y el último paso, el orden y
+        el conteo usan solo esos pasos. El subtítulo dice "N personas"."""
+        ana = self._persona(cedula="52000111", nombres="Ana Martínez")
+        beto = self._persona(cedula="52000222", nombres="Beto Ruiz")
+        self._paso(ana, "2026-01-15T10:00:00-05:00", "Granada", "Apiay")
+        self._paso(ana, "2026-02-20T10:00:00-05:00", "Puerto López", "Caruru")
+        self._paso(beto, "2026-01-16T10:00:00-05:00")
+        self._paso(beto, "2026-01-16T11:00:00-05:00")
+
+        response = self._lista()
+        self.assertContains(response, "2 personas")
+        for q in ["martinez", "MARTÍNEZ", "52.000.111", "52000111"]:
+            with self.subTest(q=q):
+                self.assertEqual(list(self._lista(q=q).context["personas"]), [ana])
+
+        response = self._lista(desde="2026-01-15", hasta="2026-01-31")
+        personas = list(response.context["personas"])
+        self.assertEqual(personas, [beto, ana])
+        self.assertEqual(personas[1].num_pasos, 1)
+        self.assertEqual(personas[1].ultimo_en_rango.destino, "Apiay")
+        self.assertContains(response, "2 personas")
+        self.assertContains(response, "Granada → Apiay")
+        self.assertNotContains(response, "Puerto López")
+
+        response = self._lista(desde="2026-02-01")
+        self.assertEqual(list(response.context["personas"]), [ana])
+        self.assertContains(response, "1 persona ·")
+
+    def test_log_persona_sin_pasos_no_aparece(self):
+        """#40 AC-6 — una persona sin pasos no aparece en la lista."""
+        self._persona(cedula="52000111", nombres="Ana Martínez")
+        response = self._lista()
+        self.assertEqual(response.context["total"], 0)
+        self.assertNotContains(response, "Ana Martínez")
+
+    def test_log_agrupado_respeta_aislamiento(self):
+        """#40 AC-7 — la lista agrupada sigue aislada: un usuario solo SIGA recibe 403 y la
+        página, con datos, no tiene texto ni enlaces de SIGA."""
+        self._persona(pasos=2)
+        html = self._lista().content.decode()
+        for texto in ["Inventario", "Consumo", "Compañía", "Soldados", "Movimientos",
+                      "/compania/", "/modulo/", "Alcatraz"]:
+            self.assertNotIn(texto, html)
+        self._login(self.siga, con_compania=True)
+        self.assertEqual(self._lista().status_code, 403)
 
     def test_ficha_muestra_todos_los_pasos(self):
         """#38 AC-12 — la ficha muestra foto, datos y todos los pasos (3 pasos → 3 filas)."""

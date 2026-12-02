@@ -247,7 +247,8 @@ docs/              # PRD (Spanish), backlog (Spanish), ADRs
   `test_aislamiento_total_de_rutas` walks every named route of both `urls.py`.
 - **Log de Inteligencia** (`apps/inteligencia/`): a `Persona` is created once per cédula
   (digits only, normalized like `SoldadoForm`, never editable); each pass appends a `Paso`
-  (procedencia, destino, server `fecha_hora`, `usuario`). There is no edit/delete of a `Paso`
+  (procedencia, destino, server `fecha_hora`, `usuario`). The log list (`paso_list`, issue #40) shows one row per
+  persona with pasos, newest last paso first; the date filter narrows which pasos count. There is no edit/delete of a `Paso`
   anywhere; only an ADMIN corrects a persona's nombres/celular/foto. Photos always go through
   `fotos.procesar_foto()` (≤1280 px JPEG, EXIF stripped), are stored under a random UUID
   name, and are served **only** by the authenticated `inteligencia:persona_foto` view — never
