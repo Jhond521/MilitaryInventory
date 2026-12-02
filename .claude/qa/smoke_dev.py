@@ -26,6 +26,7 @@
 #       "contains": ["siga-kpi-row"],         # substrings that must be in the body
 #       "not_contains": ["Traceback"],
 #       "assert": "response.context is None or True",  # optional python expr; must be truthy
+#                                             # (names: response, body, content (bytes), m, ctx)
 #       "files": {"archivo": "xlsx"},         # optional uploads: field -> ctx key holding
 #                                             # bytes; or [ctx key, filename]
 #       "save": "export",                     # optional: ctx[key] = response.content
@@ -129,9 +130,15 @@ def _run(spec):
                     inicio = time.perf_counter()
                     response = getattr(client, method)(path, data, secure=True)
                     segundos = time.perf_counter() - inicio
-                    body = response.content.decode("utf-8", "replace")
+                    # FileResponse (e.g. a photo, #38) is streaming: no `.content`.
+                    content = (
+                        b"".join(response.streaming_content)
+                        if getattr(response, "streaming", False)
+                        else response.content
+                    )
+                    body = content.decode("utf-8", "replace")
                     if check.get("save"):
-                        ctx[check["save"]] = response.content
+                        ctx[check["save"]] = content
                     problems = []
                     if check.get("max_seconds") and segundos >= check["max_seconds"]:
                         problems.append(f"tardó {segundos:.1f} s (máx {check['max_seconds']} s)")
@@ -144,7 +151,7 @@ def _run(spec):
                         if text in body:
                             problems.append(f"sobra {text!r}")
                     if check.get("assert"):
-                        env = {"response": response, "body": body, "m": m, "ctx": ctx}
+                        env = {"response": response, "body": body, "content": content, "m": m, "ctx": ctx}
                         if not eval(check["assert"], env):
                             problems.append(f"assert falso: {check['assert']}")
                     detail = "; ".join(problems) or "ok"
