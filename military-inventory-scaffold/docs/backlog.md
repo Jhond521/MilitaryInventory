@@ -406,6 +406,9 @@ El corazón del sistema.
     Registrar (por cédula), Log (búsqueda y fechas), Ficha y Editar persona (ADMIN). Las fotos
     se redimensionan a 1280 px en JPEG y se sirven por una vista con permiso. Se guardan en un
     Railway Storage Bucket (`django-storages`) o, sin bucket, en disco local.
+  - **Ajuste (issue #40)**: el Log agrupa por persona. Muestra una fila por persona con pasos,
+    ordenada por su último paso, con el conteo y el último procedencia → destino. Al tocarla se
+    abre la ficha con todos los pasos.
 
 ## Fase 2 — Siguiente
 
