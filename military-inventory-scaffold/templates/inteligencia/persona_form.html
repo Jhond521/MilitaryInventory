@@ -4,7 +4,7 @@
 <h1 class="siga-page-title">Editar persona</h1>
 <div class="siga-page-subtitle"><span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span> · la cédula no se puede cambiar</div>
 <div class="siga-intel-persona" style="margin-bottom:14px;">
-  <img class="siga-intel-foto" src="{% url 'inteligencia:persona_foto' persona.pk %}" alt="Foto actual de {{ persona.nombres }}">
+  <img class="siga-intel-foto" src="{{ persona.foto_url }}" alt="Foto actual de {{ persona.nombres }}">
   <div class="siga-help-text">Deje la foto vacía para conservar la actual.</div>
 </div>
 <form method="post" enctype="multipart/form-data">

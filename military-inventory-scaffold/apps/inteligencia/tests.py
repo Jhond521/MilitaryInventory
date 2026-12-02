@@ -454,6 +454,29 @@ class LogInteligenciaTests(_Base):
         self.assertEqual(persona.foto.name, foto_actual)
         self.assertEqual(persona.pasos.count(), 1)
 
+    def test_foto_nueva_cambia_la_url_para_no_mostrar_cache(self):
+        """#38 AC-13 — al cambiar la foto en Editar persona, la ficha apunta a una URL de foto
+        nueva (versionada), así el navegador no sigue mostrando la foto vieja en caché."""
+        persona = self._persona()
+        url_anterior = persona.foto_url
+        detalle = reverse("inteligencia:persona_detalle", args=[persona.pk])
+        self.assertContains(self.client.get(detalle), url_anterior)
+
+        self._login(self.admin)
+        captura = _jpeg(color=(200, 30, 30))
+        captura.name = "camara.jpg"
+        self.client.post(
+            reverse("inteligencia:persona_editar", args=[persona.pk]),
+            {"nombres": persona.nombres, "celular": persona.celular, "foto": captura},
+        )
+        persona.refresh_from_db()
+        self.assertNotEqual(persona.foto_url, url_anterior)
+        html = self.client.get(detalle).content.decode()
+        self.assertIn(persona.foto_url, html)
+        self.assertNotIn(url_anterior, html)
+        imagen = Image.open(BytesIO(self.client.get(persona.foto_url).getvalue()))
+        self.assertGreater(imagen.getpixel((10, 10))[0], 150)  # the new red photo
+
     def test_foto_se_comprime_y_se_valida(self):
         """#38 AC-14 — foto >1 MB o >1280 px queda ≤1280 px, JPEG y ≤~300 KB; no-imagen o >10 MB
         se rechazan con mensaje en español."""

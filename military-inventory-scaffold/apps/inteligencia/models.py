@@ -15,6 +15,7 @@ import uuid
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
+from django.urls import reverse
 
 solo_digitos = RegexValidator(r"^\d+$", "Solo dígitos, sin puntos ni espacios.")
 
@@ -59,6 +60,14 @@ class Persona(models.Model):
     def save(self, *args, **kwargs):
         self.nombres_busqueda = normalizar_texto(self.nombres)
         super().save(*args, **kwargs)
+
+    @property
+    def foto_url(self):
+        """Authenticated photo URL, versioned by the stored file name. Every new
+        photo gets a new UUID name, so the URL changes with it and the browser
+        can't keep showing a cached old photo after an edit."""
+        version = self.foto.name.rsplit("/", 1)[-1].split(".")[0][:12] if self.foto else ""
+        return f"{reverse('inteligencia:persona_foto', args=[self.pk])}?v={version}"
 
     @property
     def ultimo_paso(self):

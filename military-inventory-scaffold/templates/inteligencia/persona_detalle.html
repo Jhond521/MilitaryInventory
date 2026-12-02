@@ -3,7 +3,7 @@
 {% block content %}
 <div class="siga-detail-header">
   <div class="siga-intel-persona">
-    <img class="siga-intel-foto" src="{% url 'inteligencia:persona_foto' persona.pk %}" alt="Foto de {{ persona.nombres }}">
+    <img class="siga-intel-foto" src="{{ persona.foto_url }}" alt="Foto de {{ persona.nombres }}">
     <div>
       <h1 class="siga-page-title" style="margin:0;">{{ persona.nombres }}</h1>
       <div class="siga-detail-header__sub"><span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span> · Cel. {{ persona.celular }}</div>
