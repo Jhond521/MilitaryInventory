@@ -4,7 +4,8 @@ Replaces `admin_mixins.py` (ModelAdmin-shaped) now that the app's own views —
 not the Django admin — are the primary surface. Three roles exist
 (`User.Role`): ADMIN has full control over master data; ENLACE can view/
 search everything and register movements, but never create/edit/delete
-master data; CONSULTA (issue #35) can only view/search. So there are three
+master data — except that it may *add* soldiers (issue #43; editing and
+deleting them stays ADMIN-only); CONSULTA (issue #35) can only view/search. So there are three
 gates: `requiere_autorizado` (any active user — read-only screens),
 `requiere_operador` (ADMIN or ENLACE — entregar/devolver/prestar) and
 `requiere_admin`. `createsuperuser` always sets role=ADMIN (see

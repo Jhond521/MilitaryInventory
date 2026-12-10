@@ -205,7 +205,9 @@ docs/              # PRD (Spanish), backlog (Spanish), ADRs
   groups/permissions are ever assigned. Every view that touches master data or a
   sensitive action must be decorated `@requiere_admin`; every view that registers a
   movement (entregar/devolver/prestar of armas or consumo) must be `@requiere_operador`
-  (ADMIN or ENLACE — never CONSULTA); every other authenticated, read-only view must be
+  (ADMIN or ENLACE — never CONSULTA). One master-data exception: `soldado_crear` is
+  `@requiere_operador` (issue #43, ENLACE adds soldiers), while `soldado_editar`/`_borrar`
+  stay `@requiere_admin`; every other authenticated, read-only view must be
   `@requiere_autorizado` (there is no undecorated view — an undecorated one is a bug).
   A new action view left on `@requiere_autorizado` lets CONSULTA users run it. In
   templates, hide movement buttons behind `user.puede_operar` (admin-only ones behind

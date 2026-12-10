@@ -1907,7 +1907,6 @@ class RolePermissionsTests(TestCase):
             "inventory:compania_crear",
             "inventory:deposito_crear",
             "inventory:tipoarmamento_crear",
-            "inventory:soldado_crear",
             "inventory:peloton_crear",
             "inventory:campopersonalizado_crear",
             "inventory:armamento_crear",

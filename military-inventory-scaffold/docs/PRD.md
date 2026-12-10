@@ -112,7 +112,8 @@ Los soldados **no** son usuarios: son registros a los que se les asigna material
   depósitos, tipos, campos personalizados, usuarios), altas y bajas de material,
   y registrar movimientos.
 - **Enlace (restringido)**: ver/buscar y **registrar movimientos** (entregas,
-  devoluciones y préstamos de munición). No crea ni borra datos maestros.
+  devoluciones y préstamos de munición). No crea ni borra datos maestros, con una
+  excepción: puede **añadir soldados** (issue #43), pero no editarlos ni borrarlos.
 - **Consulta** (RF-25): solo ver y buscar. No registra movimientos ni toca datos
   maestros. No está sujeto a la lista de correos: lo crea un administrador.
 

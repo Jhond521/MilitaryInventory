@@ -410,6 +410,13 @@ El corazón del sistema.
     ordenada por su último paso, con el conteo y el último procedencia → destino. Al tocarla se
     abre la ficha con todos los pasos.
 
+## Ajustes de permisos (issue #43)
+
+- El enlace puede añadir soldados (amplía RF-10/H-03) ✅
+  - **Estado**: Hecho (issue #43). `soldado_crear` pasa a `requiere_operador` (ADMIN o ENLACE)
+    y el botón "+ Añadir" de Soldados se muestra con `user.puede_operar`. Editar y borrar
+    soldados siguen siendo solo del administrador; consulta sigue sin poder crear.
+
 ## Fase 2 — Siguiente
 
 - H-20 — Módulo de importación de Excel autoservicio (que David suba y cargue) (RF-13)

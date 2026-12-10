@@ -3,7 +3,7 @@
 {% block content %}
 <div class="siga-card__top" style="margin-bottom:2px;">
   <h1 class="siga-page-title" style="margin:0;">Soldados</h1>
-  {% if user.is_admin_role %}
+  {% if user.puede_operar %}
   <a class="siga-btn-secondary" style="width:auto; height:auto; padding:8px 14px; line-height:1; text-decoration:none;" href="{% url 'inventory:soldado_crear' %}">+ Añadir</a>
   {% endif %}
 </div>

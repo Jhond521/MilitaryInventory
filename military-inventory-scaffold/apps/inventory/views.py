@@ -861,8 +861,10 @@ def soldado_detalle(request, pk):
     return render(request, "inventory/soldado_detalle.html", context)
 
 
-@requiere_admin
+@requiere_operador
 def soldado_crear(request):
+    # ADMIN o ENLACE (issue #43): los enlaces dan de alta a los soldados a
+    # quienes entregan material. Editar y borrar siguen siendo solo ADMIN.
     if request.method == "POST":
         form = SoldadoForm(request.POST)
         if form.is_valid():
