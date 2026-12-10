@@ -1,0 +1,202 @@
+{
+  "ticket": 43,
+  "title": "El enlace puede añadir soldados",
+  "compania": null,
+  "setup": "from django.contrib.auth import get_user_model\nU = get_user_model()\nc = ctx['compania']\nc2 = m.Compania.objects.exclude(pk=c.pk).order_by('pk').first() or m.Compania.objects.create(unidad=c.unidad, nombre='QA-43-B')\np = m.Peloton.objects.create(compania=c, nombre='QA-43-P1')\np2 = m.Peloton.objects.create(compania=c2, nombre='QA-43-P2')\ns = m.Soldado.objects.create(apellidos_nombres='QA Existente 43', compania=c, peloton=p, cedula='990000430')\nenlace = U.objects.create_user(email='qa-enlace-43@example.invalid', password='Qa-clave-43-x', role='ENLACE')\nconsulta = U.objects.create_user(email='qa-consulta-43@example.invalid', password='Qa-clave-43-x', role='CONSULTA')\nctx.update(c=c, c2=c2, p=p, p2=p2, s=s, enlace=enlace, consulta=consulta, n=m.Soldado.objects.count)",
+  "checks": [
+    {
+      "name": "#43 AC-1 enlace abre /soldados/nuevo/",
+      "login_as": "enlace",
+      "path": "/soldados/nuevo/",
+      "contains": [
+        "Añadir soldado",
+        "name=\"cedula\""
+      ]
+    },
+    {
+      "name": "#43 AC-1 enlace crea un soldado válido y vuelve a /soldados/",
+      "method": "post",
+      "path": "/soldados/nuevo/",
+      "data": {
+        "apellidos_nombres": "QA Nuevo 43",
+        "cedula": "990000431",
+        "grado": "",
+        "compania": "{ctx[c].pk}",
+        "peloton": "{ctx[p].pk}"
+      },
+      "status": [
+        302
+      ],
+      "assert": "response['Location'].endswith('/soldados/') and m.Soldado.objects.filter(cedula='990000431', apellidos_nombres='QA Nuevo 43', peloton=ctx['p']).exists()"
+    },
+    {
+      "name": "#43 AC-2 enlace ve \"+ Añadir\" en /soldados/",
+      "path": "/soldados/?q=QA",
+      "contains": [
+        "+ Añadir",
+        "href=\"/soldados/nuevo/\""
+      ]
+    },
+    {
+      "name": "#43 AC-3 cédula repetida se rechaza",
+      "method": "post",
+      "path": "/soldados/nuevo/",
+      "data": {
+        "apellidos_nombres": "QA Dup 43",
+        "cedula": "990000430",
+        "grado": "",
+        "compania": "{ctx[c].pk}",
+        "peloton": "{ctx[p].pk}"
+      },
+      "status": [
+        200
+      ],
+      "assert": "not m.Soldado.objects.filter(apellidos_nombres='QA Dup 43').exists()"
+    },
+    {
+      "name": "#43 AC-3 pelotón de otra compañía se rechaza",
+      "method": "post",
+      "path": "/soldados/nuevo/",
+      "data": {
+        "apellidos_nombres": "QA Nuevo 43",
+        "cedula": "990000432",
+        "grado": "",
+        "compania": "{ctx[c].pk}",
+        "peloton": "{ctx[p2].pk}"
+      },
+      "status": [
+        200
+      ],
+      "assert": "not m.Soldado.objects.filter(cedula='990000432').exists()"
+    },
+    {
+      "name": "#43 AC-4 enlace: editar soldado 403",
+      "path": "/soldados/{ctx[s].pk}/editar/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#43 AC-4 enlace: POST editar 403 y sin cambios",
+      "method": "post",
+      "path": "/soldados/{ctx[s].pk}/editar/",
+      "data": {
+        "apellidos_nombres": "QA Hackeado 43",
+        "cedula": "990000430",
+        "grado": "",
+        "compania": "{ctx[c].pk}",
+        "peloton": "{ctx[p].pk}"
+      },
+      "status": [
+        403
+      ],
+      "assert": "m.Soldado.objects.get(pk=ctx['s'].pk).apellidos_nombres == 'QA Existente 43'"
+    },
+    {
+      "name": "#43 AC-4 enlace: borrar soldado 403",
+      "method": "post",
+      "path": "/soldados/{ctx[s].pk}/borrar/",
+      "status": [
+        403
+      ],
+      "assert": "m.Soldado.objects.filter(pk=ctx['s'].pk).exists()"
+    },
+    {
+      "name": "#43 AC-4 enlace no ve Editar/Borrar en la lista",
+      "path": "/soldados/?q=QA%20Existente",
+      "contains": [
+        "QA Existente 43"
+      ],
+      "not_contains": [
+        "/soldados/{ctx[s].pk}/editar/",
+        "/soldados/{ctx[s].pk}/borrar/"
+      ]
+    },
+    {
+      "name": "#43 AC-4 enlace no ve Editar en la ficha",
+      "path": "/soldados/{ctx[s].pk}/",
+      "contains": [
+        "QA Existente 43"
+      ],
+      "not_contains": [
+        "/soldados/{ctx[s].pk}/editar/",
+        "/soldados/{ctx[s].pk}/borrar/"
+      ]
+    },
+    {
+      "name": "#43 AC-5 consulta: 403 en /soldados/nuevo/",
+      "login_as": "consulta",
+      "path": "/soldados/nuevo/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#43 AC-5 consulta: POST crear 403 sin crear",
+      "method": "post",
+      "path": "/soldados/nuevo/",
+      "data": {
+        "apellidos_nombres": "QA Nuevo 43",
+        "cedula": "990000433",
+        "grado": "",
+        "compania": "{ctx[c].pk}",
+        "peloton": "{ctx[p].pk}"
+      },
+      "status": [
+        403
+      ],
+      "assert": "not m.Soldado.objects.filter(cedula='990000433').exists()"
+    },
+    {
+      "name": "#43 AC-5 consulta no ve \"+ Añadir\"",
+      "path": "/soldados/?q=QA",
+      "not_contains": [
+        "+ Añadir",
+        "/soldados/nuevo/"
+      ]
+    },
+    {
+      "name": "#43 AC-6 enlace sigue con 403 en /companias/nuevo/",
+      "path": "/companias/nuevo/",
+      "status": [
+        403
+      ],
+      "login_as": "enlace"
+    },
+    {
+      "name": "#43 AC-6 enlace sigue con 403 en /depositos/nuevo/",
+      "path": "/depositos/nuevo/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#43 AC-6 enlace sigue con 403 en /tipos-de-armamento/nuevo/",
+      "path": "/tipos-de-armamento/nuevo/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#43 AC-6 enlace sigue con 403 en /pelotones/nuevo/",
+      "path": "/pelotones/nuevo/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#43 AC-6 enlace sigue con 403 en /campos-personalizados/nuevo/",
+      "path": "/campos-personalizados/nuevo/",
+      "status": [
+        403
+      ]
+    },
+    {
+      "name": "#43 AC-6 enlace sigue con 403 en /armamento/nuevo/",
+      "path": "/armamento/nuevo/",
+      "status": [
+        403
+      ]
+    }
+  ]
+}

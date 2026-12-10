@@ -26,7 +26,7 @@ PY
 # base64 avoids every quoting layer (Windows -> railway ssh -> remote shell).
 # railway ssh truncates long command lines (~4 KB), so upload in chunks.
 # The whole remote command is ONE string: railway re-parses it remotely.
-B64="$(base64 -w0 "$TMP")"
+B64="$(base64 < "$TMP" | tr -d '\n')"   # portable: GNU, Git Bash and macOS
 REMOTE=/tmp/qa_smoke_$$
 # railway ssh fails intermittently (timeouts): retry each call up to 3 times.
 ssh_dev() {
