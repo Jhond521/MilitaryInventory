@@ -1,83 +1,40 @@
-# SIGA — Armory Inventory
+# SIGA — proyecto Django
 
 [![CI](https://github.com/Jhond521/MilitaryInventory/actions/workflows/ci.yml/badge.svg)](https://github.com/Jhond521/MilitaryInventory/actions/workflows/ci.yml)
 
-Web app to track a battalion's weapons inventory by serial number, company and
-location (assigned to a soldier or stored in a deposit). Internal tool for a
-small set of authorized users. Built for Batallón de Selva No. 52. Works on mobile
-and is installable as a PWA (add to home screen, opens like an app).
+Esta carpeta contiene la aplicación Django de **SIGA (Sistema de Inventario y Gestión de
+Armamento)** y del módulo **Log de Inteligencia**.
 
-**Status**: v1 MVP domain complete (Django admin as the UI); operator-specific screens
-(H-08…H-17's guided UI, mobile-first PWA templates) are still backlog.
+La documentación completa del proyecto está en el **[README de la raíz del repositorio](../README.md)**:
+funcionalidades, roles, stack, puesta en marcha, despliegue y flujo de trabajo.
 
-## Requirements
-
-- Python 3.12+
-- PostgreSQL (production) — SQLite is used automatically for local dev if no `DATABASE_URL` is set
-- Docker + Docker Compose (optional, to run with Postgres locally)
-
-## Setup
+## Arranque rápido
 
 ```bash
-git clone <repo-url>
-cd armory-inventory
-python -m venv .venv
-. .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install django "psycopg[binary]" dj-database-url python-dotenv gunicorn whitenoise openpyxl pytest pytest-django ruff
-cp .env.example .env            # fill in the values
-
+# Python local + SQLite
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -e . --group dev
+cp .env.example .env              # agrega tu correo a AUTHORIZED_EMAILS
 python manage.py migrate
-python manage.py seed_initial   # 1 unidad, 7 compañías, 2 depósitos, 28 pelotones, 36 tipos
+python manage.py seed_initial
 python manage.py createsuperuser
-```
+python manage.py runserver        # http://localhost:8000/cuenta/login/
 
-## Running
-
-```bash
-python manage.py runserver
-```
-
-Then open <http://localhost:8000> — the app is served through the Django admin
-(login with the email + password of the superuser you created).
-
-Or run it with Postgres via Docker:
-
-```bash
-docker compose up
+# o Docker + Postgres
+docker compose up -d --build
+docker compose exec web python manage.py seed_initial
+docker compose exec web python manage.py createsuperuser
 ```
 
 ## Tests
 
 ```bash
-python -m pytest          # or: python manage.py test
-ruff check .
+ruff check . && python -m pytest
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs both on every push and pull request.
+## Más documentación
 
-## Project layout
-
-```
-config/        # Django project (settings, urls)
-apps/          # accounts (users/roles) + inventory (domain model)
-docs/          # PRD, backlog and architecture decisions
-.github/       # CI (tests + ruff on every push)
-```
-
-## Documentation
-
-- `docs/PRD.md` — product requirements (Spanish)
-- `docs/backlog.md` — epics and user stories (Spanish)
-- `docs/adr/` — architecture decision records
-- `CLAUDE.md` — working instructions for Claude Code
-
-## Deployment (Railway)
-
-The `Procfile` runs migrations on release and serves via gunicorn. Set
-`SECRET_KEY`, `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`,
-`DATABASE_URL` (Railway Postgres) and `AUTHORIZED_EMAILS` as environment
-variables. Run `python manage.py seed_initial` once after the first deploy.
-
-## License
-
-Private — not for public distribution.
+- [`docs/PRD.md`](docs/PRD.md): requerimientos del producto.
+- [`docs/backlog.md`](docs/backlog.md): historias y estado.
+- [`docs/adr/`](docs/adr/): decisiones de arquitectura.
+- [`CLAUDE.md`](CLAUDE.md): guía técnica (reglas de dominio, permisos, convenciones).
