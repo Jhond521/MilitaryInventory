@@ -9,8 +9,8 @@
       "path": "/inteligencia/?q=990400",
       "login_as": "intel",
       "contains": [
-        "3 pasos",
-        "1 paso<"
+        "3 ingresos",
+        "1 ingreso<"
       ],
       "assert": "body.count('siga-intel-persona-fila') == 2 and body.count('<strong>QA Ána Cuarenta</strong>') == 1"
     },
@@ -37,7 +37,7 @@
       "name": "#40 AC-2 tras el paso nuevo Ána queda primero, con 4 pasos y el último trayecto",
       "path": "/inteligencia/?q=990400",
       "contains": [
-        "4 pasos",
+        "4 ingresos",
         "QA-Nuevo → QA-Ahora"
       ],
       "assert": "body.index('QA Ána Cuarenta') < body.index('QA Beto Cuarenta')"
@@ -55,7 +55,7 @@
         "C.C. 990400001",
         "05/03/2001 09:30",
         "QA-O3 → QA-D3",
-        "3 pasos"
+        "3 ingresos"
       ],
       "not_contains": [
         "QA-O1 → QA-D1",
@@ -101,7 +101,7 @@
       "path": "/inteligencia/?q=990400&desde=2001-03-01&hasta=2001-03-03",
       "contains": [
         "QA Ána Cuarenta",
-        "2 pasos",
+        "2 ingresos",
         "QA-O2 → QA-D2",
         "03/03/2001 08:00",
         "1 persona"
