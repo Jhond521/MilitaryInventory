@@ -4,7 +4,7 @@ from django import forms
 from django.core.files.uploadedfile import UploadedFile
 
 from .fotos import procesar_foto
-from .models import Paso, Persona
+from .models import PLACA_REGEX, Paso, Persona, TipoVehiculo, normalizar_placa
 
 
 def normalizar_cedula(valor: str) -> str:
@@ -34,9 +34,9 @@ class CedulaForm(forms.Form):
         return cedula
 
 
-def _widget_foto(requerida=True):
+def _widget_foto(requerida=True, label="Foto"):
     return forms.FileField(
-        label="Foto",
+        label=label,
         required=requerida,
         widget=forms.FileInput(
             # No `capture`: on phones it would force the camera and hide the
@@ -91,16 +91,76 @@ class PersonaEditarForm(_PersonaBaseForm):
 
 
 class PasoForm(forms.ModelForm):
+    """Procedencia/destino plus the optional vehicle of the ingreso (issue #46).
+    `tipo_vehiculo` is free text resolved by `guardar()` against the
+    self-growing TipoVehiculo catalog, so it is not a model field here."""
+
+    tipo_vehiculo = forms.CharField(
+        label="Tipo de vehículo",
+        required=False,
+        max_length=60,
+        widget=forms.TextInput(
+            attrs={"list": "lista-tipos-vehiculo", "autocomplete": "off",
+                   "placeholder": "Ej. Moto, Camioneta"}
+        ),
+    )
+    placa = forms.CharField(
+        label="Placa",
+        required=False,
+        max_length=8,  # room for a typed space or hyphen; stored as 6
+        widget=forms.TextInput(
+            attrs={"autocapitalize": "characters", "autocomplete": "off",
+                   "placeholder": "Ej. JCP930", "class": "siga-intel-placa-input"}
+        ),
+    )
+    foto_vehiculo = _widget_foto(requerida=False, label="Foto del vehículo")
+
     class Meta:
         model = Paso
-        fields = ["procedencia", "destino"]
+        fields = ["procedencia", "destino", "placa", "foto_vehiculo"]
         widgets = {
             "procedencia": forms.TextInput(attrs={"list": "lista-procedencias"}),
             "destino": forms.TextInput(attrs={"list": "lista-destinos"}),
         }
+
+    field_order = ["procedencia", "destino", "tipo_vehiculo", "placa", "foto_vehiculo"]
+    CAMPOS_VEHICULO = ("tipo_vehiculo", "placa", "foto_vehiculo")
 
     def clean_procedencia(self):
         return " ".join(self.cleaned_data["procedencia"].split())
 
     def clean_destino(self):
         return " ".join(self.cleaned_data["destino"].split())
+
+    def clean_tipo_vehiculo(self):
+        return " ".join(self.cleaned_data["tipo_vehiculo"].split())
+
+    def clean_placa(self):
+        placa = normalizar_placa(self.cleaned_data["placa"])
+        if placa and not re.fullmatch(PLACA_REGEX, placa):
+            raise forms.ValidationError(
+                "Placa inválida. Use 3 letras y 3 números (JCP930) o, de moto, "
+                "3 letras, 2 números y 1 letra (ABC12D)."
+            )
+        return placa
+
+    def clean_foto_vehiculo(self):
+        foto = self.cleaned_data.get("foto_vehiculo")
+        if not isinstance(foto, UploadedFile):
+            return None
+        return procesar_foto(foto)
+
+    def campos_principales(self):
+        return [f for f in self if f.name not in self.CAMPOS_VEHICULO]
+
+    def campos_vehiculo(self):
+        return [f for f in self if f.name in self.CAMPOS_VEHICULO]
+
+    def guardar(self, persona, usuario):
+        """Create the Paso; call inside the view's transaction."""
+        paso = self.save(commit=False)
+        paso.persona = persona
+        paso.usuario = usuario
+        paso.tipo_vehiculo = TipoVehiculo.obtener_o_crear(self.cleaned_data["tipo_vehiculo"])
+        paso.save()
+        return paso

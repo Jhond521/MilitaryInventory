@@ -1298,6 +1298,33 @@ body.siga-app {
   font-family: var(--font-mono);
 }
 
+/* Issue #46: optional vehicle of an ingreso. */
+.siga-intel-vehiculo {
+  border: 0;
+  border-top: 1px solid var(--siga-input-border);
+  margin: 6px 0 14px;
+  padding: 12px 0 0;
+  min-width: 0;
+}
+
+.siga-intel-vehiculo legend {
+  padding: 0 8px 0 0;
+}
+
+.siga-intel-placa,
+.siga-intel-placa-input {
+  font-family: var(--font-mono);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.siga-intel-vehiculo-fila {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 6px 0;
+}
+
 .siga-intel-cedula-input {
   font-family: var(--font-mono);
   font-size: 20px !important;

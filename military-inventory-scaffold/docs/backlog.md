@@ -409,6 +409,10 @@ El corazón del sistema.
   - **Ajuste (issue #40)**: el Log agrupa por persona. Muestra una fila por persona con pasos,
     ordenada por su último paso, con el conteo y el último procedencia → destino. Al tocarla se
     abre la ficha con todos los pasos.
+  - **Ajuste (issue #46)**: en la interfaz el paso se llama **ingreso**. Cada ingreso guarda
+    opcionalmente el vehículo: `TipoVehiculo` (catálogo que crece solo, sin distinguir mayúsculas
+    ni tildes), placa (`ABC123` o `ABC12D`) y foto (servida por `paso_foto_vehiculo`). Tipo y
+    placa se precargan del último ingreso; la ficha muestra el vehículo y el Log busca por placa.
 
 ## Ajustes de permisos (issue #43)
 

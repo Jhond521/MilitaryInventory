@@ -18,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 from apps.accounts.permissions import requiere_admin_inteligencia, requiere_inteligencia
 
 from .forms import CedulaForm, PasoForm, PersonaEditarForm, PersonaNuevaForm, normalizar_cedula
-from .models import Paso, Persona, normalizar_texto
+from .models import Paso, Persona, TipoVehiculo, normalizar_placa, normalizar_texto
 
 POR_PAGINA = 100
 
@@ -31,13 +31,19 @@ def _parse_fecha(valor):
 
 
 def _buscar_personas(qs, q):
-    """Cédula (normalized like RF-21) or name, ignoring accents and case."""
+    """Cédula (normalized like RF-21), name ignoring accents and case, or the
+    placa of any of their ingresos (issue #46). The placa match goes through a
+    subquery so the join can't inflate the paso count of `paso_list`."""
     if not q:
         return qs
     filtro = Q(nombres_busqueda__contains=normalizar_texto(q))
     cedula = normalizar_cedula(q)
     if cedula.isascii() and cedula.isdigit():
         filtro |= Q(cedula__contains=cedula)
+    placa = normalizar_placa(q)
+    es_placa = placa.isascii() and placa.isalnum()
+    if es_placa and any(c.isalpha() for c in placa) and any(c.isdigit() for c in placa):
+        filtro |= Q(pk__in=Paso.objects.filter(placa__contains=placa).values("persona_id"))
     return qs.filter(filtro)
 
 
@@ -50,7 +56,11 @@ def _sugerencias():
             procedencias.append(procedencia)
         if destino not in destinos:
             destinos.append(destino)
-    return {"procedencias": procedencias[:50], "destinos": destinos[:50]}
+    return {
+        "procedencias": procedencias[:50],
+        "destinos": destinos[:50],
+        "tipos_vehiculo": TipoVehiculo.objects.values_list("nombre", flat=True),
+    }
 
 
 @requiere_inteligencia
@@ -110,7 +120,8 @@ def paso_registrar(request):
     """Step 1: type the cédula (GET ?cedula=). Step 2: if the persona exists,
     show them and ask only procedencia/destino (prefilled from their last
     paso); otherwise ask everything, photo included. Fecha/hora and usuario
-    are always set server-side (AC-10)."""
+    are always set server-side (AC-10). The vehicle (issue #46) is optional;
+    tipo and placa are prefilled from the last paso, the photo never."""
     datos = request.POST if request.method == "POST" else request.GET
     cedula_form = CedulaForm(datos) if "cedula" in datos else CedulaForm()
     contexto = {"cedula_form": cedula_form, **_sugerencias()}
@@ -123,12 +134,19 @@ def paso_registrar(request):
 
     if request.method != "POST":
         ultimo = persona.ultimo_paso if persona else None
-        inicial = {"procedencia": ultimo.procedencia, "destino": ultimo.destino} if ultimo else {}
+        inicial = {}
+        if ultimo:
+            inicial = {
+                "procedencia": ultimo.procedencia,
+                "destino": ultimo.destino,
+                "tipo_vehiculo": ultimo.tipo_vehiculo.nombre if ultimo.tipo_vehiculo else "",
+                "placa": ultimo.placa,
+            }
         contexto["paso_form"] = PasoForm(initial=inicial)
         contexto["persona_form"] = None if persona else PersonaNuevaForm()
         return render(request, "inteligencia/paso_registrar.html", contexto)
 
-    paso_form = PasoForm(request.POST)
+    paso_form = PasoForm(request.POST, request.FILES)
     persona_form = None if persona else PersonaNuevaForm(request.POST, request.FILES)
     contexto.update(paso_form=paso_form, persona_form=persona_form)
     if not paso_form.is_valid() or (persona_form and not persona_form.is_valid()):
@@ -142,26 +160,23 @@ def paso_registrar(request):
                 persona.cedula = cedula
                 persona.creado_por = request.user
                 persona.save()
-            paso = paso_form.save(commit=False)
-            paso.persona = persona
-            paso.usuario = request.user
-            paso.save()
+            paso_form.guardar(persona, request.user)
     except IntegrityError:
         # Someone registered the same cédula a moment ago: start over with it.
         messages.error(request, "Esa cédula se acaba de registrar. Revise y vuelva a guardar.")
         return redirect(f"{request.path}?cedula={cedula}")
 
     if nueva:
-        messages.success(request, f"Persona {persona.nombres} registrada y paso guardado.")
+        messages.success(request, f"Persona {persona.nombres} registrada e ingreso guardado.")
     else:
-        messages.success(request, f"Paso de {persona.nombres} guardado.")
+        messages.success(request, f"Ingreso de {persona.nombres} guardado.")
     return redirect("inteligencia:persona_detalle", pk=persona.pk)
 
 
 @requiere_inteligencia
 def persona_detalle(request, pk):
     persona = get_object_or_404(Persona, pk=pk)
-    pasos = persona.pasos.select_related("usuario").order_by("-fecha_hora", "-pk")
+    pasos = persona.pasos.select_related("usuario", "tipo_vehiculo").order_by("-fecha_hora", "-pk")
     return render(
         request, "inteligencia/persona_detalle.html", {"persona": persona, "pasos": pasos}
     )
@@ -186,18 +201,29 @@ def persona_editar(request, pk):
     )
 
 
-@require_http_methods(["GET", "HEAD"])
-@requiere_inteligencia
-def persona_foto(request, pk):
-    """Streams the photo through Django so it is never publicly reachable in
-    the bucket (AC-15): only authenticated users with the module get it."""
-    persona = get_object_or_404(Persona, pk=pk)
-    if not persona.foto:
+def _servir_foto(campo):
+    """Stream a photo through Django so it is never publicly reachable in the
+    bucket (#38 AC-15, #46 AC-10)."""
+    if not campo:
         raise Http404
     try:
-        archivo = persona.foto.open("rb")
+        archivo = campo.open("rb")
     except (FileNotFoundError, OSError) as exc:
         raise Http404 from exc
     respuesta = FileResponse(archivo, content_type="image/jpeg")
     respuesta["Cache-Control"] = "private, max-age=3600"
     return respuesta
+
+
+@require_http_methods(["GET", "HEAD"])
+@requiere_inteligencia
+def persona_foto(request, pk):
+    """Only authenticated users with the module get the photo."""
+    return _servir_foto(get_object_or_404(Persona, pk=pk).foto)
+
+
+@require_http_methods(["GET", "HEAD"])
+@requiere_inteligencia
+def paso_foto_vehiculo(request, pk):
+    """The vehicle photo of one ingreso (issue #46), same rules as persona_foto."""
+    return _servir_foto(get_object_or_404(Paso, pk=pk).foto_vehiculo)

@@ -249,12 +249,15 @@ docs/              # PRD (Spanish), backlog (Spanish), ADRs
   `test_aislamiento_total_de_rutas` walks every named route of both `urls.py`.
 - **Log de Inteligencia** (`apps/inteligencia/`): a `Persona` is created once per cédula
   (digits only, normalized like `SoldadoForm`, never editable); each pass appends a `Paso`
-  (procedencia, destino, server `fecha_hora`, `usuario`). The log list (`paso_list`, issue #40) shows one row per
+  (procedencia, destino, server `fecha_hora`, `usuario`, and an optional vehicle — `TipoVehiculo`
+  via `TipoVehiculo.obtener_o_crear()`, `placa` normalized by `normalizar_placa()`, `foto_vehiculo`
+  — issue #46). The UI calls a `Paso` an **"ingreso"**; models, URL names and CSS classes keep
+  `paso` on purpose (no rename migration), so never show the word "paso" in a template. The log list (`paso_list`, issue #40) shows one row per
   persona with pasos, newest last paso first; the date filter narrows which pasos count. There is no edit/delete of a `Paso`
   anywhere; only an ADMIN corrects a persona's nombres/celular/foto. Photos always go through
   `fotos.procesar_foto()` (≤1280 px JPEG, EXIF stripped), are stored under a random UUID
-  name, and are served **only** by the authenticated `inteligencia:persona_foto` view — never
-  link to `persona.foto.url`. Storage is the private Railway bucket when `AWS_S3_BUCKET_NAME`
+  name, and are served **only** by the authenticated `inteligencia:persona_foto` /
+  `inteligencia:paso_foto_vehiculo` views — never link to `persona.foto.url` or `paso.foto_vehiculo.url`. Storage is the private Railway bucket when `AWS_S3_BUCKET_NAME`
   is set, local `media/` otherwise (tests use `InMemoryStorage`). These models are **not** in
   `MODELOS_RESPALDO` and a `Paso` is not a SIGA movement (keep it out of
   `_mezclar_por_fecha()`).

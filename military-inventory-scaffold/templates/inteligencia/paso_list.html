@@ -2,7 +2,7 @@
 {% block title %}Log de Inteligencia{% endblock %}
 {% block content %}
 <div class="siga-card__top" style="margin-bottom:2px;">
-  <h1 class="siga-page-title" style="margin:0;">Log de pasos</h1>
+  <h1 class="siga-page-title" style="margin:0;">Log de ingresos</h1>
   <a class="siga-btn-secondary" style="width:auto; height:auto; padding:12px 14px; line-height:1; text-decoration:none;" href="{% url 'inteligencia:paso_registrar' %}">+ Registrar</a>
 </div>
 <div class="siga-page-subtitle">{{ total }} persona{{ total|pluralize }}{% if q or desde or hasta %} · <a href="{% url 'inteligencia:paso_list' %}">quitar filtros</a>{% endif %}</div>
@@ -10,7 +10,7 @@
 <form method="get">
   <div class="siga-search">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b6f76" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-    <input type="text" name="q" value="{{ q }}" placeholder="Buscar por cédula o nombre…">
+    <input type="text" name="q" value="{{ q }}" placeholder="Buscar por cédula, nombre o placa…">
   </div>
   <div class="siga-intel-fechas">
     <label>Desde <input type="date" name="desde" value="{{ desde }}" onchange="this.form.submit()"></label>
@@ -32,12 +32,12 @@
           <span class="siga-intel-cedula">C.C. {{ persona.cedula }}</span>
           {% if persona.ultimo_en_rango %}<span>{{ persona.ultimo_en_rango.procedencia }} → {{ persona.ultimo_en_rango.destino }}</span>{% endif %}
         </div>
-        <div class="siga-card__meta"><span>{{ persona.num_pasos }} paso{{ persona.num_pasos|pluralize }}</span></div>
+        <div class="siga-card__meta"><span>{{ persona.num_pasos }} ingreso{{ persona.num_pasos|pluralize }}</span></div>
       </div>
     </div>
   </a>
   {% empty %}
-  <p class="siga-empty">No hay personas con pasos que coincidan.</p>
+  <p class="siga-empty">No hay personas con ingresos que coincidan.</p>
   {% endfor %}
 </div>
 
