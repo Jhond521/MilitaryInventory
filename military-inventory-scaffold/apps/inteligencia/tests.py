@@ -382,14 +382,14 @@ class LogInteligenciaTests(_Base):
 
     def test_log_agrupa_una_fila_por_persona(self):
         """#40 AC-1 — /inteligencia/ muestra una sola tarjeta por persona aunque tenga varios
-        pasos: una persona con 3 pasos aparece una vez, con "3 pasos". (Reemplaza la lista por
-        paso de #38 AC-11.)"""
+        pasos: una persona con 3 pasos aparece una vez, con "3 ingresos" (#46). (Reemplaza la
+        lista por paso de #38 AC-11.)"""
         self._persona(pasos=3)
         response = self._lista()
         self.assertEqual(response.context["total"], 1)
         self.assertContains(response, 'class="siga-card siga-intel-persona-fila"', count=1)
         self.assertContains(response, "<strong>Pedro Gómez</strong>", count=1)
-        self.assertContains(response, "3 pasos")
+        self.assertContains(response, "3 ingresos")
 
     def test_log_ordena_por_ultimo_paso(self):
         """#40 AC-2 — las personas salen por la fecha de su último paso, la más reciente
@@ -413,7 +413,7 @@ class LogInteligenciaTests(_Base):
         self._paso(beto, "2026-03-02T08:00:00-05:00")
         html = self._lista().content.decode()
         for texto in ["Ana Martínez", "C.C. 52000111", "05/03/2026 09:30",
-                      "Puerto López → Caruru", "2 pasos", "1 paso<",
+                      "Puerto López → Caruru", "2 ingresos", "1 ingreso<",
                       'siga-pick-item__num">1<', 'siga-pick-item__num">2<',
                       f'href="{reverse("inteligencia:persona_detalle", args=[ana.pk])}"',
                       f'href="{reverse("inteligencia:persona_detalle", args=[beto.pk])}"']:

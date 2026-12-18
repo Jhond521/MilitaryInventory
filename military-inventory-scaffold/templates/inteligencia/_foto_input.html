@@ -7,6 +7,8 @@
   available the "Tomar foto" button stays hidden and the file input remains
   (on a phone it still offers the camera app).
   Usage: {% include "inteligencia/_foto_input.html" with field=form.foto %}
+  It can be included more than once per page (persona + vehículo, issue #46):
+  each instance binds to its own root, and opening one camera stops the other.
 {% endcomment %}
 <div class="siga-field siga-foto" data-foto>
   <label for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} (opcional){% endif %}</label>
@@ -79,6 +81,9 @@
   async function iniciar() {
     detener();
     mostrarError("");
+    // Two photo fields can share a page (persona + vehículo, issue #46):
+    // opening this camera closes the other one.
+    document.dispatchEvent(new CustomEvent("siga-foto-abierta", { detail: raiz }));
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: modo }, width: { ideal: 1280 }, height: { ideal: 960 } },
@@ -136,6 +141,7 @@
     urlPreview = null;
   });
 
+  document.addEventListener("siga-foto-abierta", (e) => { if (e.detail !== raiz) detener(); });
   window.addEventListener("pagehide", detener);
 })();
 </script>
