@@ -1,0 +1,494 @@
+{
+ "compania": null,
+ "setup": "import re\nfrom io import BytesIO\nfrom django.contrib.auth import get_user_model\nfrom PIL import Image\nfrom apps.inteligencia.models import Paso, Persona, TipoVehiculo\nU = get_user_model()\npw = 'Qa-clave-46-x'\nintel = U.objects.create_user(email='qa-intel-46@example.invalid', password=pw, role='ENLACE', modulos='INTELIGENCIA')\nsiga = U.objects.create_user(email='qa-siga-46@example.invalid', password=pw, role='CONSULTA', modulos='SIGA')\ndef jpeg(w, h, color):\n    b = BytesIO(); Image.new('RGB', (w, h), color).save(b, format='JPEG', quality=95); return b.getvalue()\n# Photo name only: nothing uploaded for this persona.\npp = Persona.objects.create(cedula='990460001', nombres='QA Vehículo Cuarentayseis', celular='3005550046', foto='inteligencia/personas/qa-46-sin-archivo.jpg', creado_por=intel)\np0 = Paso.objects.create(persona=pp, procedencia='QA-Origen', destino='QA-Destino', usuario=intel)\ndef ultimo():\n    return Paso.objects.filter(persona=pp).order_by('-fecha_hora', '-pk').first()\ndef n_pasos():\n    return Paso.objects.filter(persona=pp).count()\ndef tipos(clave):\n    return TipoVehiculo.objects.filter(nombre_busqueda=clave).count()\ndef input_tag(body, name):\n    mt = re.search(r'<input[^>]*name=\"%s\"[^>]*>' % name, body)\n    return mt.group(0) if mt else ''\ndef opcionales(body):\n    return all(input_tag(body, n) and 'required' not in input_tag(body, n) for n in ('tipo_vehiculo', 'placa', 'foto_vehiculo'))\ndef visible(body):\n    sin = re.sub(r'(?s)<(script|style)\\b.*?</\\1>', ' ', body)\n    return re.sub(r'<[^>]+>', ' ', sin)\ndef sin_paso(body):\n    return re.search(r'(?i)\\bpasos?\\b', visible(body)) is None\ndef foto_ok(paso):\n    nombre = paso.foto_vehiculo.name\n    data = paso.foto_vehiculo.open('rb').read()\n    img = Image.open(BytesIO(data))\n    return (nombre.startswith('inteligencia/vehiculos/') and '990460001' not in nombre\n            and re.search(r'/[0-9a-f]{32}\\.jpg$', nombre) is not None\n            and img.format == 'JPEG' and max(img.size) <= 1280)\ndef sin_firma(nombre):\n    import urllib.request, urllib.error\n    from django.core.files.storage import default_storage\n    url = default_storage.url(nombre).split('?')[0]\n    try:\n        return urllib.request.urlopen(url, timeout=15).status\n    except urllib.error.HTTPError as e:\n        return e.code\ndef respaldo_ok():\n    from apps.inventory.respaldo import APPS_MIGRACIONES, MODELOS_RESPALDO\n    nombres = {(x[1] if isinstance(x, tuple) else x).__name__ for x in MODELOS_RESPALDO}\n    return 'inteligencia' not in APPS_MIGRACIONES and {'TipoVehiculo', 'Paso', 'Persona'}.isdisjoint(nombres)\ndef sin_vistas_de_edicion():\n    from apps.inteligencia import urls\n    return not [p.name for p in urls.urlpatterns if re.search(r'paso_(editar|borrar|eliminar)', p.name or '')]\ndef limpiar():\n    from django.core.files.storage import default_storage\n    for paso in Paso.objects.filter(persona__cedula__startswith='99046'):\n        if paso.foto_vehiculo:\n            default_storage.delete(paso.foto_vehiculo.name)\n    for p in Persona.objects.filter(cedula__startswith='99046').exclude(pk=pp.pk):\n        if p.foto:\n            default_storage.delete(p.foto.name)\n    return True\nctx.update(p0=p0, intel=intel, siga=siga, pp=pp, Paso=Paso, Persona=Persona, ultimo=ultimo, n_pasos=n_pasos, tipos=tipos,\n           input_tag=input_tag, opcionales=opcionales, visible=visible, sin_paso=sin_paso, foto_ok=foto_ok,\n           sin_firma=sin_firma, respaldo_ok=respaldo_ok, sin_vistas_de_edicion=sin_vistas_de_edicion, limpiar=limpiar,\n           foto_grande=jpeg(4000, 3000, (30, 120, 60)), foto_roja=jpeg(800, 600, (220, 20, 20)),\n           texto=b'esto no es una foto', enorme=b'\\0' * (10 * 1024 * 1024 + 1))",
+ "checks": [
+  {
+   "name": "#46 AC-1 persona existente: tipo, placa y foto del vehículo, ninguno obligatorio",
+   "path": "/inteligencia/registrar/?cedula=990460001",
+   "login_as": "intel",
+   "contains": [
+    "Vehículo (opcional)",
+    "Foto del vehículo (opcional)",
+    "Tomar foto",
+    "Subir archivo"
+   ],
+   "assert": "ctx['opcionales'](body) and body.count('data-foto-abrir hidden') == 1"
+  },
+  {
+   "name": "#46 AC-1 persona nueva: también los tres campos opcionales (2 fotos: persona y vehículo)",
+   "path": "/inteligencia/registrar/?cedula=990460002",
+   "contains": [
+    "Vehículo (opcional)",
+    "Foto del vehículo (opcional)"
+   ],
+   "assert": "ctx['opcionales'](body) and body.count('data-foto-abrir hidden') == 2"
+  },
+  {
+   "name": "#46 AC-2 ingreso sin vehículo se guarda (302) sin tipo, placa ni foto",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay"
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx['ultimo']().tipo_vehiculo is None and ctx['ultimo']().placa == '' and not ctx['ultimo']().foto_vehiculo and ctx['n_pasos']() == 2"
+  },
+  {
+   "name": "#46 AC-14 mensaje 'Ingreso de X guardado.' en la ficha",
+   "path": "/inteligencia/personas/{ctx[pp].pk}/",
+   "contains": [
+    "Ingreso de QA Vehículo Cuarentayseis guardado."
+   ]
+  },
+  {
+   "name": "#46 AC-3 tipo nuevo 'QA-Camioneta 46' se crea y el ingreso apunta a él",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay",
+    "tipo_vehiculo": "  QA-Camioneta   46 "
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx['tipos']('qa-camioneta 46') == 1 and ctx['ultimo']().tipo_vehiculo.nombre == 'QA-Camioneta 46'"
+  },
+  {
+   "name": "#46 AC-4 '  qa-camioneta 46 ' reutiliza el tipo existente",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay",
+    "tipo_vehiculo": "  qa-camioneta 46 "
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx['tipos']('qa-camioneta 46') == 1 and ctx['ultimo']().tipo_vehiculo.nombre == 'QA-Camioneta 46'"
+  },
+  {
+   "name": "#46 AC-4 'QA-CAMIONETA 46' reutiliza el tipo existente",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay",
+    "tipo_vehiculo": "QA-CAMIONETA 46"
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx['tipos']('qa-camioneta 46') == 1 and ctx['Paso'].objects.filter(persona=ctx['pp'], tipo_vehiculo__nombre_busqueda='qa-camioneta 46').count() == 3"
+  },
+  {
+   "name": "#46 AC-5 el datalist lista el tipo existente",
+   "path": "/inteligencia/registrar/?cedula=990460001",
+   "contains": [
+    "list=\"lista-tipos-vehiculo\"",
+    "<datalist id=\"lista-tipos-vehiculo\">",
+    "<option value=\"QA-Camioneta 46\">"
+   ]
+  },
+  {
+   "name": "#46 AC-6 placa 'qxz 946' se guarda 'QXZ946'",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay",
+    "placa": "qxz 946"
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx['ultimo']().placa == 'QXZ946'"
+  },
+  {
+   "name": "#46 AC-6 placa de moto 'qxz-46q' se guarda 'QXZ46Q'",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay",
+    "placa": "qxz-46q"
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx['ultimo']().placa == 'QXZ46Q'"
+  },
+  {
+   "name": "#46 AC-7 placa inválida 'JCP93': error y no guarda",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-invalida",
+    "destino": "QA-Apiay",
+    "placa": "JCP93"
+   },
+   "status": [
+    200
+   ],
+   "contains": [
+    "Placa inválida"
+   ],
+   "assert": "not ctx['Paso'].objects.filter(procedencia='QA-invalida').exists()"
+  },
+  {
+   "name": "#46 AC-7 placa inválida '123ABC': error y no guarda",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-invalida",
+    "destino": "QA-Apiay",
+    "placa": "123ABC"
+   },
+   "status": [
+    200
+   ],
+   "contains": [
+    "Placa inválida"
+   ],
+   "assert": "not ctx['Paso'].objects.filter(procedencia='QA-invalida').exists()"
+  },
+  {
+   "name": "#46 AC-7 placa inválida 'JCPX30': error y no guarda",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-invalida",
+    "destino": "QA-Apiay",
+    "placa": "JCPX30"
+   },
+   "status": [
+    200
+   ],
+   "contains": [
+    "Placa inválida"
+   ],
+   "assert": "not ctx['Paso'].objects.filter(procedencia='QA-invalida').exists()"
+  },
+  {
+   "name": "#46 AC-7 placa inválida 'JCP9300': error y no guarda",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-invalida",
+    "destino": "QA-Apiay",
+    "placa": "JCP9300"
+   },
+   "status": [
+    200
+   ],
+   "contains": [
+    "Placa inválida"
+   ],
+   "assert": "not ctx['Paso'].objects.filter(procedencia='QA-invalida').exists()"
+  },
+  {
+   "name": "#46 AC-7 persona nueva con placa inválida: no crea Persona",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460003",
+    "nombres": "QA Placa Mala",
+    "celular": "3005550047",
+    "procedencia": "QA-A",
+    "destino": "QA-B",
+    "placa": "XX1"
+   },
+   "files": {
+    "foto": [
+     "foto_roja",
+     "foto.jpg"
+    ]
+   },
+   "status": [
+    200
+   ],
+   "contains": [
+    "Placa inválida"
+   ],
+   "assert": "not ctx['Persona'].objects.filter(cedula='990460003').exists()"
+  },
+  {
+   "name": "#46 AC-8 foto del vehículo: JPEG ≤ 1280 px con nombre aleatorio en inteligencia/vehiculos/",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-Granada",
+    "destino": "QA-Apiay",
+    "tipo_vehiculo": "QA-Moto 46",
+    "placa": "QXZ46Q"
+   },
+   "status": [
+    302
+   ],
+   "files": {
+    "foto_vehiculo": [
+     "foto_grande",
+     "vehiculo.jpg"
+    ]
+   },
+   "assert": "ctx.update(pv=ctx['ultimo']()) or ctx['foto_ok'](ctx['pv'])"
+  },
+  {
+   "name": "#46 AC-9 foto del vehículo que no es imagen: error y no crea nada",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-foto-mala",
+    "destino": "QA-Apiay"
+   },
+   "status": [
+    200
+   ],
+   "files": {
+    "foto_vehiculo": [
+     "texto",
+     "x.jpg"
+    ]
+   },
+   "contains": [
+    "El archivo no es una imagen válida"
+   ],
+   "assert": "not ctx['Paso'].objects.filter(procedencia='QA-foto-mala').exists()"
+  },
+  {
+   "name": "#46 AC-9 foto del vehículo de más de 10 MB: error y no crea nada",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460001",
+    "procedencia": "QA-foto-mala",
+    "destino": "QA-Apiay"
+   },
+   "status": [
+    200
+   ],
+   "files": {
+    "foto_vehiculo": [
+     "enorme",
+     "x.jpg"
+    ]
+   },
+   "contains": [
+    "La foto pesa más de 10 MB"
+   ],
+   "assert": "not ctx['Paso'].objects.filter(procedencia='QA-foto-mala').exists()"
+  },
+  {
+   "name": "#46 AC-10 con el módulo: la foto del vehículo es image/jpeg privada",
+   "path": "/inteligencia/ingresos/{ctx[pv].pk}/foto-vehiculo/",
+   "assert": "response['Content-Type'] == 'image/jpeg' and 'private' in response['Cache-Control'] and content.startswith(b'\\xff\\xd8')"
+  },
+  {
+   "name": "#46 AC-10 ingreso sin foto del vehículo → 404",
+   "path": "/inteligencia/ingresos/{ctx[p0].pk}/foto-vehiculo/",
+   "status": [
+    404
+   ]
+  },
+  {
+   "name": "#46 AC-10 el bucket no sirve la foto del vehículo sin firma",
+   "path": "/health/",
+   "assert": "ctx['sin_firma'](ctx['pv'].foto_vehiculo.name) in (401, 403)"
+  },
+  {
+   "name": "#46 AC-10 la ficha no enlaza el storage directo",
+   "path": "/inteligencia/personas/{ctx[pp].pk}/",
+   "not_contains": [
+    "/media/",
+    "{ctx[pv].foto_vehiculo.name}",
+    "amazonaws",
+    "storageapi"
+   ]
+  },
+  {
+   "name": "#46 AC-10 usuario solo SIGA → 403",
+   "path": "/inteligencia/ingresos/{ctx[pv].pk}/foto-vehiculo/",
+   "login_as": "siga",
+   "status": [
+    403
+   ]
+  },
+  {
+   "name": "#46 AC-10 anónimo → login",
+   "path": "/inteligencia/ingresos/{ctx[pv].pk}/foto-vehiculo/",
+   "login_as": null,
+   "status": [
+    302
+   ],
+   "assert": "'/cuenta/login/' in response['Location']"
+  },
+  {
+   "name": "#46 AC-11 tipo y placa precargados del último ingreso; la foto no",
+   "path": "/inteligencia/registrar/?cedula=990460001",
+   "login_as": "intel",
+   "assert": "'value=\"QA-Moto 46\"' in ctx['input_tag'](body, 'tipo_vehiculo') and 'value=\"QXZ46Q\"' in ctx['input_tag'](body, 'placa') and 'value=' not in ctx['input_tag'](body, 'foto_vehiculo')"
+  },
+  {
+   "name": "#46 AC-12 la ficha muestra tipo, placa y miniatura del vehículo por la vista autenticada",
+   "path": "/inteligencia/personas/{ctx[pp].pk}/",
+   "contains": [
+    "Vehículo: QA-Moto 46",
+    "QXZ46Q",
+    "Vehículo: QA-Camioneta 46",
+    "QXZ946",
+    "src=\"/inteligencia/ingresos/{ctx[pv].pk}/foto-vehiculo/?v="
+   ],
+   "assert": "body.count('alt=\"Foto del vehículo\"') == 1"
+  },
+  {
+   "name": "#46 AC-13 el Log encuentra a la persona por placa 'qxz46q'",
+   "path": "/inteligencia/?q=qxz46q",
+   "assert": "[p.pk for p in response.context['personas']] == [ctx['pp'].pk] and response.context['personas'][0].num_pasos == ctx['n_pasos']()"
+  },
+  {
+   "name": "#46 AC-13 el Log encuentra a la persona por placa 'QXZ 46Q'",
+   "path": "/inteligencia/?q=QXZ+46Q",
+   "assert": "[p.pk for p in response.context['personas']] == [ctx['pp'].pk] and response.context['personas'][0].num_pasos == ctx['n_pasos']()"
+  },
+  {
+   "name": "#46 AC-13 el Log encuentra a la persona por placa 'qxz-946'",
+   "path": "/inteligencia/?q=qxz-946",
+   "assert": "[p.pk for p in response.context['personas']] == [ctx['pp'].pk] and response.context['personas'][0].num_pasos == ctx['n_pasos']()"
+  },
+  {
+   "name": "#46 AC-13 placa que nadie tiene no devuelve a nadie",
+   "path": "/inteligencia/?q=ZQX999",
+   "assert": "response.context['total'] == 0"
+  },
+  {
+   "name": "#46 AC-14 Log: 'Log de ingresos', 'N ingresos', sin 'paso' visible",
+   "path": "/inteligencia/?q=990460001",
+   "contains": [
+    "Log de ingresos",
+    " ingresos</span>"
+   ],
+   "assert": "ctx['sin_paso'](body)"
+  },
+  {
+   "name": "#46 AC-14 Registrar sin cédula: 'Registrar ingreso', sin 'paso' visible",
+   "path": "/inteligencia/registrar/",
+   "contains": [
+    "Registrar ingreso"
+   ],
+   "assert": "ctx['sin_paso'](body)"
+  },
+  {
+   "name": "#46 AC-14 Registrar persona existente: 'Guardar ingreso', 'N ingresos', sin 'paso' visible",
+   "path": "/inteligencia/registrar/?cedula=990460001",
+   "contains": [
+    "Registrar ingreso",
+    "Guardar ingreso",
+    " ingresos</div>"
+   ],
+   "assert": "ctx['sin_paso'](body)"
+  },
+  {
+   "name": "#46 AC-14 Registrar persona nueva: sin 'paso' visible",
+   "path": "/inteligencia/registrar/?cedula=990460002",
+   "contains": [
+    "Guardar ingreso"
+   ],
+   "assert": "ctx['sin_paso'](body)"
+  },
+  {
+   "name": "#46 AC-14 Ficha: 'Registrar nuevo ingreso', 'Historial de ingresos', sin 'paso' visible",
+   "path": "/inteligencia/personas/{ctx[pp].pk}/",
+   "contains": [
+    "Registrar nuevo ingreso",
+    "Historial de ingresos ("
+   ],
+   "assert": "ctx['sin_paso'](body)"
+  },
+  {
+   "name": "#46 AC-14 persona nueva: crea Persona + ingreso",
+   "path": "/inteligencia/registrar/",
+   "method": "post",
+   "data": {
+    "cedula": "990460002",
+    "nombres": "QA Nueva Cuarentayseis",
+    "celular": "3005550048",
+    "procedencia": "QA-A",
+    "destino": "QA-B"
+   },
+   "files": {
+    "foto": [
+     "foto_roja",
+     "foto.jpg"
+    ]
+   },
+   "status": [
+    302
+   ],
+   "assert": "ctx.update(pn=ctx['Persona'].objects.get(cedula='990460002')) or ctx['pn'].pasos.count() == 1"
+  },
+  {
+   "name": "#46 AC-14 mensaje 'Persona X registrada e ingreso guardado.'",
+   "path": "/inteligencia/personas/{ctx[pn].pk}/",
+   "contains": [
+    "Persona QA Nueva Cuarentayseis registrada e ingreso guardado."
+   ]
+  },
+  {
+   "name": "#46 AC-15 sin vistas para editar/borrar ingresos; el log fuera del respaldo",
+   "path": "/health/",
+   "assert": "ctx['sin_vistas_de_edicion']() and ctx['respaldo_ok']()"
+  },
+  {
+   "name": "#46 AC-15 la vista de foto del vehículo no acepta POST (405)",
+   "method": "post",
+   "path": "/inteligencia/ingresos/{ctx[pv].pk}/foto-vehiculo/",
+   "status": [
+    405
+   ]
+  },
+  {
+   "name": "#46 AC-15 SIGA no muestra nada del vehículo (Inventario)",
+   "path": "/",
+   "login_as": "user",
+   "status": [
+    200,
+    302
+   ],
+   "not_contains": [
+    "Vehículo",
+    "lista-tipos-vehiculo",
+    "Placa"
+   ]
+  },
+  {
+   "name": "#46 AC-15 SIGA no muestra nada del vehículo (Movimientos)",
+   "path": "/movimientos/",
+   "not_contains": [
+    "Vehículo",
+    "lista-tipos-vehiculo",
+    "QXZ46Q"
+   ]
+  },
+  {
+   "name": "#46 limpieza: borrar del bucket las fotos de prueba",
+   "path": "/health/",
+   "assert": "ctx['limpiar']()"
+  }
+ ]
+}
